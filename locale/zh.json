@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AUTO-ACL",
+    "description": "在受限工具执行前，为选定的 Windows workspace-write 工作区根目录补齐仅作用于目录自身的 WRITE_OWNER ACE，并先备份原 DACL。隔离、授权与清理仍由 DSH 负责。"
+  }
+}

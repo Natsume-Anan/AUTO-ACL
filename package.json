@@ -1,0 +1,39 @@
+{
+  "name": "auto-acl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Automatic Windows workspace-write ACL preparation for DeepSeek Harness workspaces.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "bin",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md",
+    "改良方案.md",
+    "AGENTS.md"
+  ]
+}

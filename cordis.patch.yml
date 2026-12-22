@@ -1,0 +1,3 @@
+- insert:
+    - id: auto-acl
+      name: auto-acl

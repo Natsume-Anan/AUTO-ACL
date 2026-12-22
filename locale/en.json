@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AUTO-ACL",
+    "description": "Prepares the selected Windows workspace-write root with a directory-only WRITE_OWNER ACE before restricted tools run, after backing up its original DACL. DSH remains responsible for confinement, grants, and cleanup."
+  }
+}

@@ -11,6 +11,8 @@ import {
     mountWorkspacePreparation,
     preparationEnvironment,
     preparationSpawnSpec,
+    runPreparation,
+    workspaceBackupDirectory,
 } from '../lib/workspace-preparation.js';
 
 function makeTempRoot(t, prefix = 'auto-acl-unit-') {
@@ -92,6 +94,58 @@ test('spawn spec uses Windows PowerShell 5.1 and the AUTO-ACL backup directory',
     assert.equal(fallback.args.at(-1), path.join(os.homedir(), '.dsh', 'AUTO-ACL', 'acl-backups'));
 });
 
+test('workspaceBackupDirectory validates DSH_HOME and falls back only for undefined, null, or empty', (t) => {
+    const expectedFallback = path.join(os.homedir(), '.dsh', 'AUTO-ACL', 'acl-backups');
+    for (const source of [{}, { DSH_HOME: undefined }, { DSH_HOME: null }, { DSH_HOME: '' }]) {
+        assert.equal(workspaceBackupDirectory(source), expectedFallback);
+    }
+    const absolute = path.join(os.tmpdir(), 'auto-acl-custom-home');
+    assert.equal(
+        workspaceBackupDirectory({ DSH_HOME: absolute }),
+        path.join(absolute, 'AUTO-ACL', 'acl-backups'),
+    );
+
+    const invalidValues = ['relative-home', 'C:relative', '   ', '\t', 42];
+    for (const value of invalidValues) {
+        assert.throws(
+            () => workspaceBackupDirectory({ DSH_HOME: value }),
+            { message: 'Invalid DSH_HOME: expected an absolute path' },
+            `DSH_HOME=${JSON.stringify(value)} must be rejected`,
+        );
+    }
+
+    const root = path.resolve(os.tmpdir(), 'auto-acl-invalid-home-root');
+    for (const value of ['relative-home', 'C:relative', '   ']) {
+        const restore = mutateEnv({ DSH_HOME: value });
+        try {
+            assert.throws(
+                () => preparationSpawnSpec(root),
+                { message: 'Invalid DSH_HOME: expected an absolute path' },
+            );
+        } finally {
+            restore();
+        }
+    }
+});
+
+test('runPreparation turns invalid DSH_HOME into a rejected Promise without spawning', async (t) => {
+    const dir = makeTempRoot(t);
+    const restore = mutateEnv({ DSH_HOME: 'relative-home' });
+    t.after(restore);
+    let pending;
+    assert.doesNotThrow(() => {
+        pending = runPreparation(dir, {
+            executable: path.join(dir, 'must-not-be-spawned.exe'),
+            timeoutMs: 5_000,
+        });
+    });
+    assert.equal(typeof pending?.then, 'function');
+    await assert.rejects(pending, error => {
+        assert.equal(error.message, 'Invalid DSH_HOME: expected an absolute path');
+        return true;
+    });
+});
+
 test('failure classification recognizes new AUTO-ACL identity and legacy categories', () => {
     const constrained = classifyPreparationFailure(
         'AUTO_ACL_CONSTRAINED_LANGUAGE: workspace ACL preparation requires PowerShell FullLanguage',
@@ -126,6 +180,29 @@ test('failure classification recognizes new AUTO-ACL identity and legacy categor
     assert.match(prerequisite, /Workspace is not a directory/);
 
     assert.equal(classifyPreparationFailure('unrecognized output', { root: 'C:\\work' }), undefined);
+});
+
+test('failure classification recognizes raw DACL transaction refusals and rollback errors', () => {
+    const markers = [
+        'Invalid DACL descriptor',
+        'Unsupported DACL state',
+        'Unsupported DACL control flags',
+        'Non-canonical DACL ACE order',
+        'Unsupported DACL ACE type',
+        'DACL baseline changed before write',
+        'WRITE_OWNER write failed',
+        'WRITE_OWNER verification failed',
+        'WRITE_OWNER rollback failed',
+        'WRITE_OWNER rollback verification failed',
+        'Access is denied',
+    ];
+    for (const marker of markers) {
+        const line = `${marker}: fixture detail`;
+        const classified = classifyPreparationFailure(`noise\n${line}\nmore noise`, { root: 'C:\\work' });
+        assert.ok(classified, `${marker} must be classified`);
+        assert.match(classified, /does not meet the sandbox prerequisite/, marker);
+        assert.ok(classified.includes(`${line}.`), `${marker} detail must survive: ${classified}`);
+    }
 });
 
 test('entry module exports the Host plugin identity and required services', async () => {
@@ -165,6 +242,89 @@ test('invalid or relative authoritative workspace roots are rejected before runn
     assert.equal(calls, 0);
     await preparation.close();
     assert.equal(dir.length > 0, true);
+});
+
+test('prepareWorkspace returns a rejected Promise for a missing root instead of throwing', async (t) => {
+    const base = makeTempRoot(t);
+    const missing = path.join(base, 'does-not-exist');
+    let calls = 0;
+    const preparation = createWorkspacePreparation({ run: async () => { calls++; } });
+    let pending;
+    assert.doesNotThrow(() => {
+        pending = preparation.prepareWorkspace(policyFor(missing), { platform: 'win32' });
+    });
+    assert.equal(typeof pending?.then, 'function');
+    await assert.rejects(pending, error => {
+        assert.equal(error.code, 'ENOENT');
+        return true;
+    });
+    assert.equal(calls, 0);
+    await preparation.close();
+});
+
+test('prepareWorkspace uses injected realpathSync.native and returns injected sync errors as rejections', async (t) => {
+    const dir = makeTempRoot(t);
+    const realpathFailure = new Error('injected realpath failure');
+    let calls = 0;
+    let realpathCalls = 0;
+    const realpathFileSystem = {
+        realpathSync: {
+            native(target) {
+                realpathCalls++;
+                assert.equal(target, dir);
+                throw realpathFailure;
+            },
+        },
+        lstatSync() {
+            throw new Error('lstat must not run after realpath failed');
+        },
+    };
+    const realpathPrep = createWorkspacePreparation({
+        run: async () => { calls++; },
+        fileSystem: realpathFileSystem,
+    });
+    let realpathPending;
+    assert.doesNotThrow(() => {
+        realpathPending = realpathPrep.prepareWorkspace(policyFor(dir), { platform: 'win32' });
+    });
+    assert.equal(typeof realpathPending?.then, 'function');
+    await assert.rejects(realpathPending, error => {
+        assert.strictEqual(error, realpathFailure);
+        return true;
+    });
+    assert.equal(realpathCalls, 1);
+    assert.equal(calls, 0);
+    await realpathPrep.close();
+
+    const lstatFailure = new Error('injected lstat failure');
+    let lstatCalls = 0;
+    const lstatFileSystem = {
+        realpathSync: {
+            native(target) {
+                return path.resolve(target);
+            },
+        },
+        lstatSync() {
+            lstatCalls++;
+            throw lstatFailure;
+        },
+    };
+    const lstatPrep = createWorkspacePreparation({
+        run: async () => { calls++; },
+        fileSystem: lstatFileSystem,
+    });
+    let lstatPending;
+    assert.doesNotThrow(() => {
+        lstatPending = lstatPrep.prepareWorkspace(policyFor(dir), { platform: 'win32' });
+    });
+    assert.equal(typeof lstatPending?.then, 'function');
+    await assert.rejects(lstatPending, error => {
+        assert.strictEqual(error, lstatFailure);
+        return true;
+    });
+    assert.ok(lstatCalls > 0);
+    assert.equal(calls, 0);
+    await lstatPrep.close();
 });
 
 test('workspace root through a junction or symlink is rejected, including an ancestored junction', async (t) => {

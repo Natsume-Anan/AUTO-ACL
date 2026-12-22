@@ -32,8 +32,6 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
-    "README.md",
-    "改良方案.md",
-    "AGENTS.md"
+    "README.md"
   ]
 }

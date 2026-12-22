@@ -1,41 +1,68 @@
 # Pure workspace-prerequisite decisions for prepare-workspace.ps1.
-# Dot-source only after the caller's language-mode guard: this file performs no
-# I/O and never changes an ACL; it only reads the DACL it is handed.
+# Dot-source only after the caller's language-mode guard and after loading
+# workspace-acl-dacl.cs: this file performs no I/O and never changes an ACL; it
+# only reads the already-parsed raw DACL inspection it is handed.
 function Get-AutoAclWorkspaceRights {
     param(
-        [Parameter(Mandatory = $true)][Security.AccessControl.DirectorySecurity]$Acl,
+        [Parameter(Mandatory = $true)][AutoAclDaclInspection]$Inspection,
         [Parameter(Mandatory = $true)][Security.Principal.WindowsIdentity]$Identity,
         [Parameter(Mandatory = $true)][Security.Principal.WindowsPrincipal]$Principal
     )
     $allow = 0L
     $deny = 0L
-    foreach ($rule in $Acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
-        if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
-        $active = $rule.IdentityReference.Value -eq $Identity.User.Value -or $Principal.IsInRole($rule.IdentityReference)
+    foreach ($ace in $Inspection.Aces) {
+        if ($ace.InheritOnly) { continue }
+        $active = $ace.Sid -eq $Identity.User.Value
+        if (!$active) {
+            $sid = [Security.Principal.SecurityIdentifier]::new($ace.Sid)
+            $active = $Principal.IsInRole($sid)
+        }
         if (!$active) { continue }
-        if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Deny) {
-            $deny = $deny -bor [long]$rule.FileSystemRights
+        if ($ace.AceType -eq 1) {
+            $deny = $deny -bor [long]$ace.Mask
         } else {
-            $allow = $allow -bor [long]$rule.FileSystemRights
+            $allow = $allow -bor [long]$ace.Mask
         }
     }
     [pscustomobject]@{ Allow = $allow; Deny = $deny }
 }
 
 <#
-Decide what preparation must do, without touching anything.
+Decide what preparation must do from the raw Inspection snapshot, without
+touching anything.
+
+State semantics:
+- "null": SE_DACL_PRESENT is set but the DACL pointer is NULL. A NULL DACL
+  grants Everyone full access (Allow), so the workspace is already ready and
+  must not receive an ACE or receipt.
+- "missing": SE_DACL_PRESENT is not set (or no DACL is present). This is not a
+  NULL DACL; fail closed with an unsupported-state error.
+- "empty": a present DACL with zero ACEs can receive the explicit ACE at
+  index 0 when the caller owns the directory.
+- "nonempty": effective rights come from the raw ACE snapshots below.
+
 An explicit effective denial ends the decision; an already effective
-WRITE_OWNER is accepted as-is; only a folder that still needs the ACE requires
-the caller to own it.
+WRITE_OWNER allow is accepted as-is; only a folder that still needs the ACE
+requires the caller to own it.
 #>
 function Get-AutoAclWorkspaceDecision {
     param(
-        [Parameter(Mandatory = $true)][Security.AccessControl.DirectorySecurity]$Acl,
+        [Parameter(Mandatory = $true)][AutoAclDaclInspection]$Inspection,
         [Parameter(Mandatory = $true)][Security.Principal.WindowsIdentity]$Identity,
         [Parameter(Mandatory = $true)][Security.Principal.WindowsPrincipal]$Principal
     )
+    if ($Inspection.State -eq 'missing') {
+        throw 'Unsupported DACL state: SE_DACL_PRESENT is not set; refusing ACL preparation because a missing DACL is not a NULL DACL.'
+    }
+    if ($Inspection.State -eq 'null') {
+        return [pscustomobject]@{ State = 'ready' }
+    }
+    if ($Inspection.State -ne 'empty' -and $Inspection.State -ne 'nonempty') {
+        throw "Unsupported DACL state: $($Inspection.State)"
+    }
+
     $needed = [long][Security.AccessControl.FileSystemRights]::TakeOwnership
-    $rights = Get-AutoAclWorkspaceRights -Acl $Acl -Identity $Identity -Principal $Principal
+    $rights = Get-AutoAclWorkspaceRights -Inspection $Inspection -Identity $Identity -Principal $Principal
     if (($rights.Deny -band $needed) -ne 0) {
         return [pscustomobject]@{
             State = 'denied'
@@ -45,15 +72,17 @@ function Get-AutoAclWorkspaceDecision {
     if (($rights.Allow -band $needed) -ne 0) {
         return [pscustomobject]@{ State = 'ready' }
     }
-    $owner = $Acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
-    if ($owner -ne $Identity.User.Value) {
+
+    $owner = $Inspection.OwnerSid
+    if ($null -eq $owner -or $owner -ne $Identity.User.Value) {
+        $display = '<missing>'
+        if ($null -ne $owner) { $display = $owner }
         return [pscustomobject]@{
             State = 'foreign-owner'
             Owner = $owner
-            Reason = "Workspace is not owned by the current user (owner $owner, caller $($Identity.User.Value)) and does not already grant WRITE_OWNER; automatic ACL preparation only adds that ACE to a directory the current user owns. Grant WRITE_OWNER on this directory, take ownership of it, or use danger-full-access."
+            Reason = "Workspace is not owned by the current user (owner $display, caller $($Identity.User.Value)) and does not already grant WRITE_OWNER; automatic ACL preparation only adds that ACE to a directory the current user owns. Grant WRITE_OWNER on this directory, take ownership of it, or use danger-full-access."
         }
     }
-    # A NULL DACL owned by the caller also lands here and receives an explicit ACE.
     [pscustomobject]@{ State = 'needs-preparation' }
 }
 
@@ -76,6 +105,13 @@ function Get-AutoAclReparseTagDecision {
 Classify one workspace spelling for NTFS ACL evaluation. Pure.
 \\wsl.localhost\<distro> and \\wsl$\<distro> are the WSL 9P redirector and
 have no NTFS security descriptor to prepare; everything else is evaluated as NTFS.
+
+The unchanged -match is intentionally wide:
+- accepts a leading \\wsl.localhost\ or \\wsl$\ host component;
+- also accepts the optional \\?\UNC\ prefix before either host;
+- is case-insensitive;
+- accepts host-only spellings such as \\wsl.localhost\ and \\wsl$\;
+- does not accept \\wsl.localhost.evil\, ordinary UNC paths, or local drives.
 #>
 function Get-AutoAclWorkspaceNtfsState {
     param(

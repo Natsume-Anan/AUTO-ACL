@@ -1,9 +1,21 @@
+# 依赖与覆盖率产物
 node_modules/
 coverage/
+
+# 日志与临时文件
 *.log
 *.tmp
+
+# 操作系统生成的文件
 Thumbs.db
 .DS_Store
-AGENTS.md
-改良方案.md
-*.tgz
+
+# 本地维护文档（仅仓库根；不纳入 Git，不进入 npm 包）
+/AGENTS.md
+/改良方案.md
+
+# 本地构建和发布产物
+/Build_artifacts/
+
+# 本地实验与计划（仅仓库根；不跟踪，不进入 npm 包）
+/.agents-work/

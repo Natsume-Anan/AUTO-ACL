@@ -1,21 +1,50 @@
-# Security Policy
+# 安全策略（Security Policy）
 
-## Supported Versions
+AUTO-ACL 是一个仅面向 Windows 的私有 DeepSeek Harness（DSH）Host-only 插件，只在权威 `workspace-write` 根目录缺少前置条件时添加一条目录级、非继承的 `WRITE_OWNER` ACE。本策略适用于本仓库源码、脚本、测试及由本仓库构建的 `.tgz` 产物。
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+## 支持的版本
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+| 版本 | 安全更新 |
+| --- | --- |
+| `0.1.1`（当前版本） | 支持 |
+| `<= 0.1.0`（历史版本/基线） | 不支持，仅保留作历史记录 |
 
-## Reporting a Vulnerability
+安全修复只针对当前的 `0.1.1` 版本线。建议使用旧版本的用户评估升级到受支持版本。
 
-Use this section to tell people how to report a vulnerability.
+## 报告漏洞
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+请**私下**向维护者报告安全问题。不要在公开 Issue、Discussion、Pull Request、提交信息或公开日志中披露利用细节。
+
+- **首选**：如果仓库托管在 GitHub，请使用仓库 **Security → Report a vulnerability** 的私密漏洞报告入口。
+- 如果该入口不可用，请通过仓库或维护者公开资料中列出的私密联系方式联系，并先说明需要安全报告渠道；不要在公开渠道发送利用细节。
+
+报告中请尽量包含：
+
+- 受影响的版本号和/或提交标识；若使用 `.tgz` 产物，请附文件名和摘要。
+- 运行环境：Windows 版本、Windows PowerShell 5.1 版本、DSH 版本及权限模式。
+- 最小复现步骤、预期结果与实际结果。
+- 问题类别：越界修改 ACL、错误目标、权限放大、错误成功/回滚报告、脚本或参数注入、收据或路径信息泄漏、构建产物内容异常等。
+- 相关日志、收据或 ACL 观察结果（如有）。请先脱敏：不要在报告中粘贴真实凭据、个人路径、SID、私有工作区内容或其他敏感数据。
+
+## 处理预期
+
+本项目由维护者按可用时间处理，不承诺固定的响应时限或修复截止日期。处理时间取决于问题的严重性、可利用性和复现的完整程度。维护者会先确认问题、评估影响范围与受影响版本，再准备修复、回归测试和必要的安全说明；在修复可用前，请给维护者合理的私下处理时间，并协调公开披露时间。
+
+## 安全相关范围
+
+以下问题属于本项目重点处理范围，欢迎报告：
+
+- AUTO-ACL 对非权威 `sandboxPolicy.resolve({ session })` 给出的工作区根，或对非 `workspace-write`、非本地宿主目标进行 ACL 准备。
+- 写入错误的 ACE（类型、权限掩码、flags、SID 或继承性不符）；修改所有者、组、SACL、既有 ACE 或子对象 ACL；修改超出目标根目录的对象。
+- ACL 写入、验证、失败回滚或回滚验证未按 fail-closed 语义执行，或在状态不确定时被报告为成功。
+- PowerShell/C# 调用、路径或参数处理、收据路径/内容、备份目录处理中的注入或越权问题。
+- 构建产物包含未声明的文件、被篡改的脚本，或绕过 `package.json` 的 `files` 白名单。
+
+以下内容是已知职责边界或记录的限制，不属于 AUTO-ACL 的独立实现范围，但欢迎报告任何使实际行为超出这些声明的证据：
+
+- Low 完整性标签、capability SID、`Everyone` deny、受限令牌、会话隔离和权限策略由 DSH 沙箱后端负责；AUTO-ACL 不写入这些内容。Low 标签仍由 DSH 在首次真实沙箱执行时物化。
+- 为缺失前置条件的根目录添加 `WRITE_OWNER` 本身不构成漏洞；这是插件在权威 `workspace-write` 根上的明确功能。
+- 既有 Medium 标签文件、搬移目录、旧 `dsh-ops` 收据不自动迁移或修复；成功后不自动撤销 ACE 或清理收据。
+- 完整的功能边界、WSL 路径判定、超时、挂载状态机和已知限制见 [完整技术文档](docs/readme.md)。
+
+请不要在安全报告中附带真实的 `DSH_HOME` 收据或未脱敏的 ACL 导出；如确有必要，请先移除路径、用户名、SID 和无关 ACE 信息。

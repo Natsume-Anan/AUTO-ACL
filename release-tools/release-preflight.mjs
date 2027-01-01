@@ -11,7 +11,6 @@ export const REQUIRED_PACKAGE_FILES = Object.freeze([
     'cordis.patch.yml',
     'locale',
     'icon.svg',
-    'online-update',
     'README.md',
     'SECURITY.md',
     'docs/readme.md',
@@ -21,7 +20,6 @@ export const REQUIRED_KEYWORDS = Object.freeze(['dsh', 'deepseek-harness', 'dsh-
 
 const EXPECTED_EXPORTS = Object.freeze({
     '.': './index.js',
-    './client': './online-update/client.js',
     './locale/*.json': './locale/*.json',
     './icon': './icon.svg',
     './package.json': './package.json',
@@ -30,7 +28,6 @@ const EXPECTED_SCRIPTS = Object.freeze({
     test: 'node --test',
     'release:preflight': 'node release-tools/release-preflight.mjs',
 });
-const EXPECTED_CLIENT_INJECT = Object.freeze(['@deepseek-ai/dsh-client-ui-plugin-manager']);
 const FORBIDDEN_DEPENDENCY_FIELDS = Object.freeze([
     'dependencies',
     'devDependencies',
@@ -55,7 +52,6 @@ export const REQUIRED_REPOSITORY_FILES = Object.freeze([
     'locale/en.json',
     'locale/zh.json',
     'icon.svg',
-    'online-update/client.js',
     'release-tools/release-preflight.mjs',
 ]);
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -80,6 +76,15 @@ function isRegularFile(file) {
     }
 }
 
+function pathPresent(file) {
+    try {
+        fs.statSync(file);
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
 function sameExports(actual) {
     if (!isObject(actual))
         return false;
@@ -93,7 +98,7 @@ function isForbiddenFileEntry(entry) {
         return false;
     if (entry.endsWith('.tgz') || entry === 'AGENTS.md' || entry === 'docs/改良方案.md' || entry === '改良方案.md' || entry === 'docs')
         return true;
-    return ['tests', 'scripts', 'release-tools', '.github', '.agents-work', 'Build_artifacts', 'BuildSrc'].some(prefix => entry === prefix || entry.startsWith(`${prefix}/`))
+    return ['online-update', 'tests', 'scripts', 'release-tools', '.github', '.agents-work', 'Build_artifacts', 'BuildSrc'].some(prefix => entry === prefix || entry.startsWith(`${prefix}/`))
         || (entry.startsWith('docs/') && entry !== 'docs/readme.md');
 }
 
@@ -149,6 +154,7 @@ export function validateRelease({
     root = REPOSITORY_ROOT,
     tag,
     fileExists = isRegularFile,
+    pathExists = pathPresent,
     readText = file => fs.readFileSync(file, 'utf8'),
 } = {}) {
     const errors = [];
@@ -192,15 +198,15 @@ export function validateRelease({
     if (pkg.main !== './index.js')
         errors.push('main must be "./index.js".');
     if (!sameExports(pkg.exports))
-        errors.push('exports must retain the index, ./client online-update entry, locale wildcard, icon, and package.json entries.');
+        errors.push('exports must be exactly the Host-only allowlist: ".", "./locale/*.json", "./icon", and "./package.json".');
+    if (isObject(pkg.exports) && Object.hasOwn(pkg.exports, './client'))
+        errors.push('exports["./client"] is forbidden: this is a Host-only package with no Client runtime.');
     if (!sameArray(pkg.os, ['win32']))
         errors.push('os must be exactly ["win32"].');
     if (!isObject(pkg.engines) || pkg.engines.dsh !== '^0.3.0-rc.4')
         errors.push('engines.dsh must be "^0.3.0-rc.4".');
-    if (!isObject(pkg.dsh) || !isObject(pkg.dsh.bundle) || pkg.dsh.bundle.patch !== './cordis.patch.yml')
-        errors.push('dsh.bundle.patch must be "./cordis.patch.yml".');
-    if (!isObject(pkg.dsh) || !isObject(pkg.dsh.client) || pkg.dsh.client.platform !== 'web' || pkg.dsh.client.immediately !== true || !sameArray(pkg.dsh.client.inject, EXPECTED_CLIENT_INJECT))
-        errors.push('dsh.client must declare platform "web", immediately true, and the plugin-manager Client inject edge.');
+    if (!isObject(pkg.dsh) || !hasExactKeys(pkg.dsh, ['bundle']) || !isObject(pkg.dsh.bundle) || !hasExactKeys(pkg.dsh.bundle, ['patch']) || pkg.dsh.bundle.patch !== './cordis.patch.yml')
+        errors.push('dsh must contain only bundle.patch "./cordis.patch.yml"; dsh.client and any other Client wiring are forbidden in this Host-only package.');
 
     for (const field of FORBIDDEN_DEPENDENCY_FIELDS) {
         if (Object.hasOwn(pkg, field))
@@ -229,10 +235,10 @@ export function validateRelease({
             }
         }
     }
-    if (!Array.isArray(pkg.files) || !pkg.files.includes('online-update'))
-        errors.push('files must include the whole online-update runtime directory.');
-    if (!isObject(pkg.exports) || typeof pkg.exports['./client'] !== 'string' || !pkg.exports['./client'].startsWith('./online-update/'))
-        errors.push('the ./client export must resolve inside online-update/.');
+    if (!Array.isArray(pkg.files) || pkg.files.some(entry => typeof entry === 'string' && (entry === 'online-update' || entry.startsWith('online-update/'))))
+        errors.push('files must not contain online-update or any path below it; this package is Host-only.');
+    if (pathExists(path.join(root, 'online-update')))
+        errors.push('stale legacy Client runtime path must not exist in a Host-only release: online-update.');
 
     if (tag !== undefined) {
         const expectedTag = semverValid ? `v${pkg.version}` : undefined;

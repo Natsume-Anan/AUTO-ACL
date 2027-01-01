@@ -67,7 +67,7 @@ test('publishConfig accepts only the exact registry and access pair and rejects 
     assert.ok(validateRelease({ packageJson: withUndefinedExtra }).some(error => error.includes('publishConfig must contain only registry')), 'an own extra key is rejected even when its value is undefined');
 });
 
-test('public package metadata and Host plus Client wiring target auto-acl@0.2.0', () => {
+test('public package metadata targets a Host-only auto-acl@0.2.0 bundle', () => {
     assert.equal(REPOSITORY_ROOT, EXPECTED_ROOT);
     assert.equal(pkg.name, 'auto-acl');
     assert.equal(pkg.version, '0.2.0');
@@ -91,30 +91,26 @@ test('public package metadata and Host plus Client wiring target auto-acl@0.2.0'
     assert.equal(pkg.main, './index.js');
     assert.deepEqual(pkg.exports, {
         '.': './index.js',
-        './client': './online-update/client.js',
         './locale/*.json': './locale/*.json',
         './icon': './icon.svg',
         './package.json': './package.json',
     });
+    assert.equal(Object.hasOwn(pkg.exports, './client'), false);
     assert.deepEqual(pkg.os, ['win32']);
     assert.deepEqual(pkg.engines, { dsh: '^0.3.0-rc.4' });
     assert.deepEqual(pkg.dsh, {
         bundle: { patch: './cordis.patch.yml' },
-        client: {
-            platform: 'web',
-            immediately: true,
-            inject: ['@deepseek-ai/dsh-client-ui-plugin-manager'],
-        },
     });
+    assert.equal(Object.hasOwn(pkg.dsh, 'client'), false);
     assert.ok(fs.statSync(path.join(ROOT, pkg.dsh.bundle.patch)).isFile());
-    assert.ok(fs.statSync(path.join(ROOT, pkg.exports['./client'])).isFile());
-    assert.equal(pkg.exports['./client'], './online-update/client.js');
+    assert.equal(fs.existsSync(path.join(ROOT, 'online-update')), false);
+    assert.equal(pkg.exports['./client'], undefined);
     const license = read('LICENSE');
     assert.match(license, /Apache License/);
     assert.match(license, /Version 2\.0/);
 });
 
-test('package ships the whole online-update directory and excludes release tools, tests, local docs, and artifacts', () => {
+test('Host-only package ships the allowlisted files and excludes stale Client runtime, release tools, tests, local docs, and artifacts', () => {
     for (const field of [
         'dependencies',
         'devDependencies',
@@ -138,7 +134,6 @@ test('package ships the whole online-update directory and excludes release tools
         'cordis.patch.yml',
         'locale',
         'icon.svg',
-        'online-update',
         'README.md',
         'SECURITY.md',
         'docs/readme.md',
@@ -147,6 +142,8 @@ test('package ships the whole online-update directory and excludes release tools
     for (const entry of pkg.files)
         assert.ok(fs.existsSync(path.join(ROOT, entry)), `allowlist target exists: ${entry}`);
     for (const forbidden of [
+        'online-update',
+        'online-update/client.js',
         'release-tools',
         'tests',
         'scripts',
@@ -161,13 +158,13 @@ test('package ships the whole online-update directory and excludes release tools
     ]) {
         assert.equal(pkg.files.includes(forbidden), false, `${forbidden} must not be shipped`);
     }
-    const runtimeFiles = fs.readdirSync(path.join(ROOT, 'online-update')).sort();
-    assert.deepEqual(runtimeFiles, ['client.js']);
+    assert.equal(fs.existsSync(path.join(ROOT, 'online-update')), false, 'stale online-update runtime directory is absent');
+    assert.equal(fs.existsSync(path.join(ROOT, 'tests/online-update.test.mjs')), false, 'dedicated stale Client runtime test is absent');
     assert.ok(fs.statSync(path.join(ROOT, 'release-tools/release-preflight.mjs')).isFile());
     assert.equal(fs.existsSync(path.join(ROOT, '.github/workflows/publish.yml')), false, 'no release workflow is part of this delivery');
 });
 
-test('documentation records the inert compatibility boundary, native Plugin Manager updates, and unverified external steps', () => {
+test('documentation records the Host-only ACL package, native Plugin Manager updates, and unverified external steps', () => {
     for (const relative of [
         'README.md',
         'SECURITY.md',
@@ -182,15 +179,14 @@ test('documentation records the inert compatibility boundary, native Plugin Mana
         'locale/en.json',
         'locale/zh.json',
         'icon.svg',
-        'online-update/client.js',
         'release-tools/release-preflight.mjs',
-        'tests/online-update.test.mjs',
         'tests/release-preflight.test.mjs',
     ]) {
         assert.ok(fs.statSync(path.join(ROOT, relative)).isFile(), `required file exists: ${relative}`);
     }
 
-    const removedClientImplementation = [
+    const removedRuntimeTerms = [
+        'online-update', 'client.js', 'dsh.client', './client', '惰性', 'Host + Client', 'Host+Client',
         'auto_acl_update_config', 'autoAclUpdate', 'plugins.bundle.config', 'plugins.detail.badge',
         'listBundles', 'listVersions', 'remoteAccess', 'AbortSignal', 'intervalHours',
     ];
@@ -204,48 +200,44 @@ test('documentation records the inert compatibility boundary, native Plugin Mana
     const readme = read('README.md');
     assert.match(readme, /状态[：:]\s*`?0\.2\.0`?/);
     assert.match(readme, /release-tools\/release-preflight\.mjs/);
-    assert.match(readme, /online-update/);
     for (const marker of [
-        '惰性', '无副作用', 'DSH 原生 Plugin Manager', '无后台自动检查', '不下载、不安装、不自动更新',
-        '默认隐藏预发布', '显示预发布版本', '手动更新预发布', 'file:', 'registry', 'NOT VERIFIED', 'v0.2.0.1',
+        'Host-only', 'DSH 原生 Plugin Manager', '无插件自有更新代码', '不下载、不安装、不自动更新',
+        '默认隐藏预发布', '显示预发布版本', '手动更新预发布', 'file:', 'registry', 'NOT VERIFIED', '尚未发布',
     ]) {
-        assert.ok(readme.includes(marker), `README records current boundary: ${marker}`);
+        assert.ok(readme.includes(marker), `README records current Host-only boundary: ${marker}`);
     }
-    assert.match(readme, /尚未发布|未发布/);
     assert.equal(readme.includes('scripts/release-preflight.mjs'), false);
     assert.equal(readme.includes('.github/workflows'), false);
-    for (const removed of removedClientImplementation)
-        assert.equal(readme.includes(removed), false, `README must not document removed implementation: ${removed}`);
+    for (const removed of removedRuntimeTerms)
+        assert.equal(readme.includes(removed), false, `README must not mention removed runtime: ${removed}`);
 
     const security = read('SECURITY.md');
     assert.match(security, /`0\.2\.0`\s*（当前版本）/);
     assert.match(security, /`<= 0\.1\.1`/);
-    for (const marker of ['惰性', '无副作用', 'DSH 原生 Plugin Manager', 'updateBundle', 'registry', 'NPM_TOKEN', 'OIDC', 'NOT VERIFIED']) {
+    for (const marker of ['Host-only', 'DSH 原生 Plugin Manager', 'updateBundle', 'registry', 'NPM_TOKEN', 'OIDC', 'NOT VERIFIED', '只读']) {
         assert.ok(security.includes(marker), `security policy records current boundary: ${marker}`);
     }
-    assert.match(security, /只读|read-only/i);
     assert.equal(security.includes('.github/workflows'), false);
-    for (const removed of removedClientImplementation)
-        assert.equal(security.includes(removed), false, `security policy must not describe removed behavior: ${removed}`);
+    for (const removed of removedRuntimeTerms)
+        assert.equal(security.includes(removed), false, `security policy must not mention removed runtime: ${removed}`);
     for (const oldClaim of ['自动做只读稳定版检查', '自动检查仅使用', '把检查结果、版本、时间或错误写入 Cookie'])
         assert.equal(security.includes(oldClaim), false, `security policy must not retain old current behavior: ${oldClaim}`);
 
     const technical = read('docs/readme.md');
     assert.match(technical, /状态[：:]\s*`?0\.2\.0`?/);
-    assert.match(technical, /纯 DSH 原生更新|纯原生修订/);
+    assert.match(technical, /Host-only/);
     assert.match(technical, /分发与手动发布/);
     for (const marker of [
-        'online-update/client.js', 'release-tools/release-preflight.mjs', '惰性兼容', '无副作用',
-        'DSH 原生 Plugin Manager', 'updateBundle', '显示预发布版本', '手动更新预发布版本', 'file:',
-        'registry', 'NOT VERIFIED', 'v0.1.1', 'v0.2.0.1',
+        'release-tools/release-preflight.mjs', 'DSH 原生 Plugin Manager', 'updateBundle',
+        '显示预发布版本', '手动更新预发布版本', 'file:', 'registry', 'NOT VERIFIED', 'v0.1.1', '尚未发布',
     ]) {
         assert.ok(technical.includes(marker), `technical documentation records current boundary: ${marker}`);
     }
     assert.equal(technical.includes('scripts/release-preflight.mjs'), false);
     assert.equal(technical.includes('.github/workflows'), false);
     assert.equal(/固定\s*14|entryCount:\s*14/.test(technical), false);
-    for (const removed of removedClientImplementation)
-        assert.equal(technical.includes(removed), false, `technical documentation must not describe removed implementation: ${removed}`);
+    for (const removed of removedRuntimeTerms)
+        assert.equal(technical.includes(removed), false, `technical documentation must not mention removed runtime: ${removed}`);
     assert.match(readme, /不下载[^。]*不安装|不自动更新|不会下载/);
 });
 
@@ -283,6 +275,12 @@ test('every required repository and package file must be a regular file, never a
         fs.copyFileSync(source, destination);
     }
     assert.deepEqual(validateRelease({ packageJson: clone(pkg), root: fixture }), [], 'regular-file fixture mirrors the real package');
+    const staleRuntimeDirectory = path.join(fixture, 'online-update');
+    fs.mkdirSync(staleRuntimeDirectory);
+    const staleRuntimeErrors = validateRelease({ packageJson: clone(pkg), root: fixture });
+    assert.ok(staleRuntimeErrors.includes('stale legacy Client runtime path must not exist in a Host-only release: online-update.'));
+    fs.rmdirSync(staleRuntimeDirectory);
+    assert.deepEqual(validateRelease({ packageJson: clone(pkg), root: fixture }), []);
     for (const relative of REQUIRED_REPOSITORY_FILES) {
         const target = path.join(fixture, relative);
         const original = fs.readFileSync(target);
@@ -309,16 +307,14 @@ test('preflight reports metadata, wiring, allowlist, tag, and required-file fail
     assert.match(errorText(mutated(fixture => { fixture.version = '0.2'; })), /valid semver/);
     assert.match(errorText(mutated(fixture => { fixture.type = 'commonjs'; })), /type must be "module"/);
     assert.match(errorText(mutated(fixture => { fixture.main = './other.js'; })), /main must be "\.\/index\.js"/);
-    assert.match(errorText(mutated(fixture => { delete fixture.exports['./client']; })), /exports must retain/);
-    assert.match(errorText(mutated(fixture => { fixture.exports['./client'] = './other/client.js'; })), /exports must retain/);
+    assert.match(errorText(mutated(fixture => { delete fixture.exports['./icon']; })), /exports must be exactly the Host-only allowlist/);
+    assert.match(errorText(mutated(fixture => { fixture.exports['./other'] = './other.js'; })), /exports must be exactly the Host-only allowlist/);
     assert.match(errorText(mutated(fixture => { fixture.os = ['linux', 'win32']; })), /os must be exactly/);
     assert.match(errorText(mutated(fixture => { fixture.engines.dsh = '^0.1.0'; })), /engines\.dsh/);
-    assert.match(errorText(mutated(fixture => { fixture.dsh.bundle.patch = './missing.yml'; })), /dsh\.bundle\.patch/);
-    assert.match(errorText(mutated(fixture => { delete fixture.dsh.client; })), /dsh\.client/);
-    assert.match(errorText(mutated(fixture => { fixture.dsh.client.platform = 'host'; })), /dsh\.client/);
-    assert.match(errorText(mutated(fixture => { fixture.dsh.client.immediately = false; })), /dsh\.client/);
-    assert.match(errorText(mutated(fixture => { fixture.dsh.client.inject = []; })), /dsh\.client/);
-    assert.match(errorText(mutated(fixture => { fixture.dsh.client.inject.push('extra'); })), /dsh\.client/);
+    assert.match(errorText(mutated(fixture => { fixture.dsh.bundle.patch = './missing.yml'; })), /dsh must contain only bundle\.patch/);
+    assert.match(errorText(mutated(fixture => { fixture.dsh.extra = {}; })), /dsh must contain only bundle\.patch/);
+    assert.match(errorText(mutated(fixture => { fixture.dsh.bundle.extra = true; })), /dsh must contain only bundle\.patch/);
+    assert.match(errorText(mutated(fixture => { delete fixture.dsh; })), /dsh must contain only bundle\.patch/);
 
     assert.match(errorText(mutated(fixture => { fixture.dependencies = {}; })), /dependencies is not allowed/);
     assert.match(errorText(mutated(fixture => { fixture.devDependencies = { test: '1.0.0' }; })), /devDependencies is not allowed/);
@@ -335,6 +331,7 @@ test('preflight reports metadata, wiring, allowlist, tag, and required-file fail
     assert.match(tagError, /release tag "v0\.2\.1" must equal v0\.2\.0/);
 
     const forbiddenFiles = errorText(mutated(fixture => {
+        fixture.files.push('online-update');
         fixture.files.push('online-update/client.js');
         fixture.files.push('release-tools');
         fixture.files.push('release-tools/release-preflight.mjs');
@@ -348,25 +345,13 @@ test('preflight reports metadata, wiring, allowlist, tag, and required-file fail
         fixture.files.push('auto-acl-0.2.0.tgz');
     }));
     assert.match(forbiddenFiles, /files must be exactly the package allowlist/);
-    for (const entry of ['release-tools', 'release-tools/release-preflight.mjs', 'tests/online-update.test.mjs', '.github/workflows', '.agents-work', 'AGENTS.md', 'docs/改良方案.md', 'Build_artifacts', 'auto-acl-0.2.0.tgz'])
+    for (const entry of ['online-update', 'online-update/client.js', 'release-tools', 'release-tools/release-preflight.mjs', 'tests/online-update.test.mjs', '.github/workflows', '.agents-work', 'AGENTS.md', 'docs/改良方案.md', 'Build_artifacts', 'auto-acl-0.2.0.tgz'])
         assert.ok(forbiddenFiles.includes(`files contains forbidden non-package path "${entry}"`), `forbidden path reported: ${entry}`);
-
-    const missingOnline = errorText(mutated(fixture => {
-        fixture.files = fixture.files.filter(entry => entry !== 'online-update');
-    }));
-    assert.match(missingOnline, /files must include the whole online-update runtime directory/);
 
     const missingDocs = errorText(mutated(fixture => {
         fixture.files = fixture.files.filter(entry => entry !== 'SECURITY.md' && entry !== 'docs/readme.md');
     }));
     assert.match(missingDocs, /files must be exactly the package allowlist/);
-
-    const missingClient = errorText(validateRelease({
-        packageJson: clone(pkg),
-        fileExists: file => !file.endsWith(`${path.sep}client.js`),
-        readText: file => read(path.relative(ROOT, file)),
-    }));
-    assert.match(missingClient, /required package file is missing or is not a regular file: online-update[\\/]client\.js/);
 
     const missingRuntime = errorText(validateRelease({
         packageJson: clone(pkg),
@@ -382,6 +367,56 @@ test('preflight reports metadata, wiring, allowlist, tag, and required-file fail
         assert.ok(staleDocs.includes(`${relative} must state the current version 0.2.1`), `${relative} stale-version failure is reported`);
 
     assert.deepEqual(validateRelease({ packageJson: null }), ['package.json must contain a JSON object.']);
+});
+
+test('preflight rejects stale Client exports, dsh.client variants, and legacy runtime paths as negative guards', () => {
+    for (const staleExport of ['./online-update/client.js', './other/client.js', {}]) {
+        const fixture = clone(pkg);
+        fixture.exports['./client'] = staleExport;
+        const errors = errorText(validateRelease({ packageJson: fixture }));
+        assert.match(errors, /exports must be exactly the Host-only allowlist/, `non-Host export ${JSON.stringify(staleExport)} must fail`);
+        assert.match(errors, /exports\["\.\/client"\] is forbidden: this is a Host-only package with no Client runtime/, `stale ./client export ${JSON.stringify(staleExport)} must be named`);
+    }
+
+    const clientVariants = [
+        ['legacy full shape', { platform: 'web', immediately: true, inject: ['@deepseek-ai/dsh-client-ui-plugin-manager'] }],
+        ['empty object', {}],
+        ['arbitrary object', { platform: 'host' }],
+        ['null', null],
+        ['string', 'web'],
+        ['array', []],
+        ['undefined own key', undefined],
+    ];
+    for (const [label, value] of clientVariants) {
+        const fixture = clone(pkg);
+        fixture.dsh.client = value;
+        const errors = errorText(validateRelease({ packageJson: fixture }));
+        assert.match(errors, /dsh must contain only bundle\.patch "\.\/cordis\.patch\.yml"; dsh\.client and any other Client wiring are forbidden in this Host-only package/, `dsh.client variant ${label} must be rejected`);
+    }
+    for (const mutate of [
+        fixture => { fixture.dsh = { client: { platform: 'web' } }; },
+        fixture => { fixture.dsh.client = { platform: 'web' }; delete fixture.dsh.bundle; },
+        fixture => { fixture.dsh.bundle.client = { platform: 'web' }; },
+    ]) {
+        const fixture = clone(pkg);
+        mutate(fixture);
+        assert.match(errorText(validateRelease({ packageJson: fixture })), /dsh must contain only bundle\.patch/);
+    }
+
+    for (const staleEntry of ['online-update', 'online-update/client.js', 'online-update/nested/file.js']) {
+        const fixture = clone(pkg);
+        fixture.files.push(staleEntry);
+        const errors = errorText(validateRelease({ packageJson: fixture }));
+        assert.match(errors, /files must be exactly the package allowlist/);
+        assert.match(errors, /files must not contain online-update or any path below it; this package is Host-only/);
+        assert.ok(errors.includes(`files contains forbidden non-package path "${staleEntry}"`), `stale runtime file entry ${staleEntry} must be reported`);
+    }
+    const withRuntimeDir = validateRelease({
+        packageJson: clone(pkg),
+        pathExists: file => file.endsWith(`${path.sep}online-update`),
+        readText: file => read(path.relative(ROOT, file)),
+    });
+    assert.ok(withRuntimeDir.includes('stale legacy Client runtime path must not exist in a Host-only release: online-update.'));
 });
 
 test('CLI argument parsing handles both tag forms and rejects missing, duplicate, and unknown arguments', () => {

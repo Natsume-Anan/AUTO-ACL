@@ -28,7 +28,6 @@
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
-    "./client": "./online-update/client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -42,13 +41,6 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-plugin-manager"
-      ]
     }
   },
   "scripts": {
@@ -62,7 +54,6 @@
     "cordis.patch.yml",
     "locale",
     "icon.svg",
-    "online-update",
     "README.md",
     "SECURITY.md",
     "docs/readme.md"

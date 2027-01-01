@@ -1,6 +1,6 @@
 # AUTO-ACL 技术文档
 
-> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现与许可证切换（MITNC-1.1）已完成，本地验证通过（Lead 130/130），发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** 当前许可证切换改动未提交，未创建完成书，未发布到 npm，未安装或迁移任何 DSH profile。
+> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现与许可证切换（MITNC-1.1）已完成，本地验证通过（Lead 130/130），发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** 许可证切换已提交为 `844ee86`，未创建完成书，未发布到 npm，未安装或迁移任何 DSH profile。
 >
 > 当前包是 Windows Host-only ACL 插件：仅含 Host ACL 运行时代码、公开文档与 `dsh.bundle.patch`。不包含插件前端运行时、更新网络/存储/UI、定时器或自动更新代码；版本检查与更新由 DSH 原生 Plugin Manager 独立提供。`package.json.version` 保持 `0.2.0`，`description` 描述 Windows workspace-write ACL preparation 及经 npm 分发给 DSH 原生 Plugin Manager 更新。
 
@@ -97,7 +97,7 @@ git diff --check
 
 - **Lead 放宽权限全量**：在许可证切换后的工作树运行 `node --test --test-isolation=none`（含真实 Windows PowerShell ACL/native/smoke），**tests 130 / pass 130 / fail 0 / cancelled 0 / skipped 0 / todo 0**，`duration_ms 11124.1854`（约 11.12 秒），exit 0；分项 release-preflight **11**、workspace-preparation **60**、decisions **54**、native **4**、smoke **1**。当前包只有这五项测试分项，旧运行时专用测试已随旧运行时删除。
 - **许可证测试覆盖**：新增 `license field and bundled MITNC-1.1 text are strictly validated`，验证字段只接受 `SEE LICENSE IN LICENSE`，拒绝 Apache-2.0/MIT/`LicenseRef-MITNC-1.1`/缺失等错值；对 LICENSE 注入上游 `The Shop` 占位版权、旧 Apache 文本、缺 SPDX、缺 No Capture 条款、缺免责声明与截断文本均失败；合法当前文本通过。
-- **预检、pack 与工作树**：Lead 实跑 `--tag v0.2.0` exit 0、`--tag v0.2.1` exit 1；pack dry-run 为 `auto-acl@0.2.0`、**entryCount 14**，LICENSE 为 **7923 字节**的 MITNC-1.1 转换文本（官方原文版权行替换为 `Copyright (c) 2026 Natsume-Anan`；将版权行还原后 Git blob SHA-1 与官方 `93d2763e0ca6c22aae79821a3adb3cceaa22810d` 一致）。其余 13 项为 README.md、SECURITY.md、bin/prepare-workspace.ps1、bin/workspace-acl-dacl.cs、bin/workspace-acl.ps1、cordis.patch.yml、docs/readme.md、icon.svg、index.js、lib/workspace-preparation.js、locale/en.json、locale/zh.json、package.json。`git diff --check` exit 0；受保护 Host/ACL 代码与测试零 diff；无 staged、无 root tgz/cache；旧前端运行时目录与专用测试不存在；许可证切换改动未提交。
+- **预检、pack 与工作树**：Lead 实跑 `--tag v0.2.0` exit 0、`--tag v0.2.1` exit 1；pack dry-run 为 `auto-acl@0.2.0`、**entryCount 14**，LICENSE 为 **7923 字节**的 MITNC-1.1 转换文本（官方原文版权行替换为 `Copyright (c) 2026 Natsume-Anan`；将版权行还原后 Git blob SHA-1 与官方 `93d2763e0ca6c22aae79821a3adb3cceaa22810d` 一致）。其余 13 项为 README.md、SECURITY.md、bin/prepare-workspace.ps1、bin/workspace-acl-dacl.cs、bin/workspace-acl.ps1、cordis.patch.yml、docs/readme.md、icon.svg、index.js、lib/workspace-preparation.js、locale/en.json、locale/zh.json、package.json。`git diff --check` exit 0；受保护 Host/ACL 代码与测试零 diff；无 staged、无 root tgz/cache；旧前端运行时目录与专用测试不存在；许可证切换已提交为 `844ee86`，工作树干净。
 - **历史独立验证**：Host-only 收敛提交 `021ab63` 在许可证切换前通过 Tester 独立可执行验证（可执行项 PASS；受限环境 76/70/6 的 6 项为既有 PowerShell ACL 启动 `EPERM`，已由 Lead 129/129 复跑）与 Reviewer 审查（通过，无剩余缺陷）。该轮验证与计数仅对许可证切换前的 Host-only 状态有效，本轮许可证变更由 Lead 完成上述测试、预检与 pack 核验；Gate A 仍待用户验收/授权，尚未发布。
 
 ## 许可证
@@ -112,7 +112,7 @@ git diff --check
 
 ## NOT VERIFIED
 
-- 真实 npm 发布、registry 上 `auto-acl` 元数据/tarball、手动凭据/2FA 流程；当前许可证切换改动未提交、未发布、未安装或迁移任何 profile。
+- 真实 npm 发布、registry 上 `auto-acl` 元数据/tarball、手动凭据/2FA 流程；许可证切换已提交为 `844ee86`，未发布、未安装或迁移任何 profile。
 - 真实 DSH Desktop 的 Plugin Manager 原生“版本”区块渲染、详情页自动触发/重新检查/刷新、预发布展开复选框与兼容性/弃用/非 bundle 判定、原生“更新”按钮及其 `updateBundle`、确认/进度/HMR/回滚/重启/刷新均 **NOT VERIFIED**。这些由 DSH 宿主实现，不是本插件代码。
 - 真实 registry 答案、网络/signing/代理镜像、`0.2.1` 实际更新或回滚、本地 `file:` 迁移到 registry 均 **NOT VERIFIED**。
 - OIDC、GitHub Actions 自动发布和 CI provenance 不在本版交付/未验证。旧阶段前端运行时与自定义检查/存储行为已被移除，不属于当前需要验证的功能；其历史从未作为当前版本真实宿主验证证据。

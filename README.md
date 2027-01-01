@@ -4,7 +4,7 @@
 
 AUTO-ACL 是仅面向 Windows 的 DeepSeek Harness（DSH）**Host-only** 插件 bundle，包名固定为 `auto-acl`。Host 只在权威工作区根缺少前置条件时补齐一条目录级、非继承的 `WRITE_OWNER` ACE。插件只包含 Host ACL runtime 与发布文档，**无插件自有更新代码、无后台自动检查、无自有更新 UI、无插件网络或存储代码**。**AUTO-ACL 不是第二套沙箱，不是自动更新器，也不代管 DSH profile。**
 
-> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现与许可证切换（MITNC-1.1）已完成，本地验证通过（Lead 130/130），发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** 当前许可证切换改动未提交，未创建完成书，未安装或迁移任何真实 profile。
+> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现与许可证切换（MITNC-1.1）已完成，本地验证通过（Lead 130/130），发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** 许可证切换已提交为 `844ee86`，未创建完成书，未安装或迁移任何真实 profile。
 > 平台：Windows（`win32`）；DSH 引擎：`^0.3.0-rc.4`；唯一插件运行入口：Host `./index.js`
 > **NOT VERIFIED**：真实 npm 发布、DSH Desktop 原生 Plugin Manager“版本”区块的真实 registry 查询/预发布展开/更新按钮与 HMR/回滚、`0.2.1` 实际更新、registry 安装迁移及 GitHub Actions/OIDC/provenance。GitHub Actions/OIDC 不属于本包交付。
 
@@ -59,7 +59,7 @@ Host runtime（`index.js`、`lib/**`、`bin/**`、`locale/**`、`cordis.patch.ym
 - **Lead 放宽权限全量测试**：`node --test --test-isolation=none`（含真实 Windows PowerShell ACL/native/smoke）输出 **tests 130 / pass 130 / fail 0 / cancelled 0 / skipped 0 / todo 0**，`duration_ms 11124.1854`（约 11.12 秒），exit 0；分项 release-preflight **11**、workspace-preparation **60**、decisions **54**、native **4**、smoke **1**。新增许可证校验测试覆盖 `SEE LICENSE IN LICENSE` 字段与 MITNC-1.1 关键条款、版权行及旧许可证/上游占位版权等拒绝分支。
 - **发布预检**：`node release-tools/release-preflight.mjs --tag v0.2.0` exit 0；`--tag v0.2.1` exit 1（tag 不匹配）。预检校验 MITNC-1.1 关键标记和 `Copyright (c) 2026 Natsume-Anan`，拒绝上游 `The Shop` 占位版权与缺失/截断文本，并保持 publishConfig、普通文件、只读词法/运行时 fs 与 files 白名单等全部护栏。
 - **npm pack dry-run**：`auto-acl@0.2.0`、**entryCount 14**：LICENSE（7923 字节，MITNC-1.1 转换后文本）、README.md、SECURITY.md、bin/prepare-workspace.ps1、bin/workspace-acl-dacl.cs、bin/workspace-acl.ps1、cordis.patch.yml、docs/readme.md、icon.svg、index.js、lib/workspace-preparation.js、locale/en.json、locale/zh.json、package.json；不含旧前端运行时、release-tools、tests、`.github`、`.agents-work`、本地文档、构建产物或 tgz。
-- **工作树核对**：`git diff --check` exit 0；无 staged/tgz/cache；冻结 Host/ACL 代码与测试零 diff；旧前端运行时目录与专用测试文件不存在。当前许可证切换改动未提交。
+- **工作树核对**：`git diff --check` exit 0；无 staged/tgz/cache；冻结 Host/ACL 代码与测试零 diff；旧前端运行时目录与专用测试文件不存在。许可证切换已提交为 `844ee86`，工作树干净。
 - **历史独立验证**：Host-only 收敛提交 `021ab63` 在许可证切换前已通过 Tester 可执行验证与 Reviewer 只读审查（无剩余缺陷；受限环境 76/70/6 为既有 PowerShell ACL 启动 `EPERM`，已由放宽权限全量覆盖）。该轮验证不包含本轮 MITNC-1.1 许可证变更；本轮由 Lead 运行许可证相关单测、全量测试、预检与 pack 核验。
 
 真实 npm 发布、DSH 原生版本区块渲染/预发布展开/手动更新、registry 查询、`0.2.1` 实际更新/回滚与 OIDC 等仍 **NOT VERIFIED**。Gate A 仍待用户验收/授权；任何旧前端方案及其历史计数不适用于当前包。

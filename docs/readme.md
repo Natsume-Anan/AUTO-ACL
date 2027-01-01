@@ -1,6 +1,6 @@
 # AUTO-ACL 技术文档
 
-> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现已完成，本地验证全部通过（Lead 129/129）；tester 独立验证通过；reviewer 审查通过，无剩余缺陷；Gate A 待用户验收/授权；尚未发布。** HEAD 仍为 `eeeb09f`，未 commit、未创建完成书、未发布到 npm，未安装或迁移任何 DSH profile。
+> 状态：`0.2.0` 公开 npm 分发目标；**Host-only 实现与许可证切换（MITNC-1.1）已完成，本地验证通过（Lead 130/130），发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** 当前许可证切换改动未提交，未创建完成书，未发布到 npm，未安装或迁移任何 DSH profile。
 >
 > 当前包是 Windows Host-only ACL 插件：仅含 Host ACL 运行时代码、公开文档与 `dsh.bundle.patch`。不包含插件前端运行时、更新网络/存储/UI、定时器或自动更新代码；版本检查与更新由 DSH 原生 Plugin Manager 独立提供。`package.json.version` 保持 `0.2.0`，`description` 描述 Windows workspace-write ACL preparation 及经 npm 分发给 DSH 原生 Plugin Manager 更新。
 
@@ -57,7 +57,7 @@ DSH 原生默认摘要只考虑稳定且未弃用、兼容的候选，默认隐�
 ### 包边界与脚本位置
 
 - `package.json.files` 为 Host-only **9 项**白名单：`index.js`、`lib`、`bin`、`cordis.patch.yml`、`locale`、`icon.svg`、`README.md`、`SECURITY.md`、`docs/readme.md`；`LICENSE` 由 npm 自动包含。实际 npm 包预期为 14 个文件（含自动包含 LICENSE/package.json 等运行所需内容），以实际 pack dry-run 为准。`release-tools/` 仅维护预检，不随包；tests、CI、本地 ignored 文档、构建产物、缓存与 tgz 不进入包。
-- `package.json` 保持 `name: auto-acl`、`version: 0.2.0`、无 `private`、无依赖/生命周期脚本；`publishConfig` 仅精确 `registry: https://registry.npmjs.org/` 与 `access: public` 两键。公开元数据保持；Host-only exports、`dsh.bundle.patch`、scripts 与白名单固定。
+- `package.json` 保持 `name: auto-acl`、`version: 0.2.0`、无 `private`、无依赖/生命周期脚本；`license` 为官方 npm 自定义许可证写法 `"SEE LICENSE IN LICENSE"`，指向包内 MITNC-1.1 `LICENSE`。`publishConfig` 仅精确 `registry: https://registry.npmjs.org/` 与 `access: public` 两键。公开元数据保持；Host-only exports、`dsh.bundle.patch`、scripts 与白名单固定。
 - `release-tools/release-preflight.mjs` 仅 Node 内置只读能力，默认根由自身目录父级取得，不依赖 cwd；不联网、不调 npm、不写文件、不启动子进程、不读凭据环境、不导入 runtime，也不依赖 GitHub Actions workflow。预检与测试保留对旧前端入口、旧前端接线、旧运行时目录/文件的负向拒绝；这些字面量只用于防回归，并不表示包仍包含它们。
 
 ### 预检与本地验证命令
@@ -76,7 +76,7 @@ npm pack --dry-run --json --ignore-scripts
 git diff --check
 ```
 
-- 匹配 tag `v0.2.0` exit 0；`v0.2.1` 预期 exit 1（包版本保持 0.2.0）。预检会拒绝旧前端字段、旧运行时目录/文件与任何超出 Host-only 白名单的包路径，仍严格校验 `publishConfig` 两键、必需普通文件、只读词法/运行时 fs、LICENSE 与文档版本标记。
+- 匹配 tag `v0.2.0` exit 0；`v0.2.1` 预期 exit 1（包版本保持 0.2.0）。预检会拒绝旧前端字段、旧运行时目录/文件与任何超出 Host-only 白名单的包路径，仍严格校验 `publishConfig` 两键、必需普通文件、只读词法/运行时 fs、`license` 字段、MITNC-1.1 文本关键标记/版权/上游占位拒绝与文档版本标记。
 - 发布使用用户本机 npm 登录+2FA 手动流程，凭据不进入仓库/日志；GitHub Actions、OIDC、自动 CI provenance 不属于本版交付且未验证，不新增或依赖 GitHub Actions 发布工作流。
 
 ### 手动发布与迁移流程（尚未验证）
@@ -89,22 +89,31 @@ git diff --check
 
 ### 测试矩阵（当前 Host-only 包）
 
-- `tests/release-preflight.test.mjs`：**10 项**。覆盖严格 publishConfig 两键、Host-only 公开元数据与 bundle patch、9 项 files 精确白名单、所有必需普通文件及目录冒充失败、静态词法扫描与运行时 fs 只读护栏、CLI/tag/cwd、错误元数据/重复键/LICENSE/文档失败分支，以及旧前端入口、旧前端接线多形态、旧运行时文件清单和实际目录的负向拒绝。预检生产脚本仍无网络/写/子进程/依赖。
+- `tests/release-preflight.test.mjs`：**11 项**。覆盖严格 publishConfig 两键、Host-only 公开元数据与 bundle patch、`license`/MITNC-1.1 文本严格校验、9 项 files 精确白名单、所有必需普通文件及目录冒充失败、静态词法扫描与运行时 fs 只读护栏、CLI/tag/cwd、错误元数据/重复键/LICENSE/文档失败分支，以及旧前端入口、旧前端接线多形态、旧运行时文件清单和实际目录的负向拒绝。预检生产脚本仍无网络/写/子进程/依赖。
 - `tests/workspace-preparation.test.mjs`：**60 项**，冻结 Host 单测与状态机未改；package 仍断言 version 0.2.0/无 private。
-- Windows ACL 套件：decisions **54** 项纯内存、native **4** 项真实原生写入/回滚、smoke **1** 项真实 ACL；本轮未改逻辑。完整可运行套件合计 10+60+54+4+1 = **129**。旧专用前端运行时测试已随旧运行时移除，不删除其他测试逻辑、不建替代。
+- Windows ACL 套件：decisions **54** 项纯内存、native **4** 项真实原生写入/回滚、smoke **1** 项真实 ACL；本轮未改逻辑。完整可运行套件合计 11+60+54+4+1 = **130**。旧专用前端运行时测试已随旧运行时移除，不删除其他测试逻辑、不建替代。
 
-### 最终验证结果（Lead/Tester/Reviewer，当前有效）
+### 最终验证结果（许可证切换后 Lead 实跑，当前有效）
 
-- **Lead 放宽权限最终全量**：在修订后的工作树运行 `node --test --test-isolation=none`（含真实 Windows PowerShell ACL/native/smoke），**tests 129 / pass 129 / fail 0 / cancelled 0 / skipped 0 / todo 0**，`duration_ms 11649.2584`（约 11.65 秒），exit 0；分项 release-preflight **10**、workspace-preparation **60**、decisions **54**、native **4**、smoke **1**。当前包只有这五项测试分项，旧运行时专用测试已随旧运行时删除；该 129/129 是当前最终计数。
-- **Tester 独立验证**：完成，可执行项全部 PASS。其受限环境自动发现 **76 tests / 70 pass / 6 fail**（6 项既有 Windows PowerShell ACL 启动 `EPERM`：decisions 1、native 4、smoke 1）仅属历史/受限记录，不是逻辑失败或当前最终；受限失败顶层未展开嵌套子用例，完整可运行套件合计 129，Lead 放宽权限的 129/129 已完成最终复跑。
-- **Reviewer 独立审查**：通过，**无任何 Blocker/High/Medium/Low/Nit 缺陷；负向护栏有效、未弱化安全测试、无新回归**。Gate A 待用户验收/授权，尚未发布。
-- **最终预检、pack 与工作树**：Lead 实跑 `--tag v0.2.0` exit 0、`--tag v0.2.1` exit 1；pack dry-run 为 `auto-acl@0.2.0`、**entryCount 14**：LICENSE、README.md、SECURITY.md、bin/prepare-workspace.ps1、bin/workspace-acl-dacl.cs、bin/workspace-acl.ps1、cordis.patch.yml、docs/readme.md、icon.svg、index.js、lib/workspace-preparation.js、locale/en.json、locale/zh.json、package.json；不含旧前端运行时、release-tools、tests、`.github`、`.agents-work`、本地文档、产物或 tgz。`git diff --check` exit 0；受保护路径零 diff；无 staged；无 root tgz/cache；旧前端运行时目录与专用测试不存在；HEAD 仍 `eeeb09f` 未提交。
-- **开发自测历史**：实现者此前 `node --check` exit 0、release-preflight 10/10、workspace-preparation 60/60、受限 76/70/6 为开发/受限记录，已被以上 Lead/Tester/Reviewer 独立最终验证覆盖；旧前端结构或其他历史版本的全量计数不属于当前最终结果。
+- **Lead 放宽权限全量**：在许可证切换后的工作树运行 `node --test --test-isolation=none`（含真实 Windows PowerShell ACL/native/smoke），**tests 130 / pass 130 / fail 0 / cancelled 0 / skipped 0 / todo 0**，`duration_ms 11124.1854`（约 11.12 秒），exit 0；分项 release-preflight **11**、workspace-preparation **60**、decisions **54**、native **4**、smoke **1**。当前包只有这五项测试分项，旧运行时专用测试已随旧运行时删除。
+- **许可证测试覆盖**：新增 `license field and bundled MITNC-1.1 text are strictly validated`，验证字段只接受 `SEE LICENSE IN LICENSE`，拒绝 Apache-2.0/MIT/`LicenseRef-MITNC-1.1`/缺失等错值；对 LICENSE 注入上游 `The Shop` 占位版权、旧 Apache 文本、缺 SPDX、缺 No Capture 条款、缺免责声明与截断文本均失败；合法当前文本通过。
+- **预检、pack 与工作树**：Lead 实跑 `--tag v0.2.0` exit 0、`--tag v0.2.1` exit 1；pack dry-run 为 `auto-acl@0.2.0`、**entryCount 14**，LICENSE 为 **7923 字节**的 MITNC-1.1 转换文本（官方原文版权行替换为 `Copyright (c) 2026 Natsume-Anan`；将版权行还原后 Git blob SHA-1 与官方 `93d2763e0ca6c22aae79821a3adb3cceaa22810d` 一致）。其余 13 项为 README.md、SECURITY.md、bin/prepare-workspace.ps1、bin/workspace-acl-dacl.cs、bin/workspace-acl.ps1、cordis.patch.yml、docs/readme.md、icon.svg、index.js、lib/workspace-preparation.js、locale/en.json、locale/zh.json、package.json。`git diff --check` exit 0；受保护 Host/ACL 代码与测试零 diff；无 staged、无 root tgz/cache；旧前端运行时目录与专用测试不存在；许可证切换改动未提交。
+- **历史独立验证**：Host-only 收敛提交 `021ab63` 在许可证切换前通过 Tester 独立可执行验证（可执行项 PASS；受限环境 76/70/6 的 6 项为既有 PowerShell ACL 启动 `EPERM`，已由 Lead 129/129 复跑）与 Reviewer 审查（通过，无剩余缺陷）。该轮验证与计数仅对许可证切换前的 Host-only 状态有效，本轮许可证变更由 Lead 完成上述测试、预检与 pack 核验；Gate A 仍待用户验收/授权，尚未发布。
+
+## 许可证
+
+自尚未发布的 `0.2.0` 起，本项目采用 **MIT + No Capture License (MITNC-1.1)**：
+
+- SPDX 自定义标识：`LicenseRef-MITNC-1.1`；`package.json.license` 为官方 npm 自定义许可证写法 `"SEE LICENSE IN LICENSE"`。
+- 版权：`Copyright (c) 2026 Natsume-Anan`。`LICENSE` 为官方 `v1.1` 文本，仅替换版权行；完整条款以 [LICENSE](LICENSE) 为准。
+- 性质：**source-available，不是 OSI 批准的开源许可证**。`NC` = **No Capture**，不是 NonCommercial；非 Excluded Party 仍获 MIT 式使用、复制、修改、发布、分发、再许可与销售权利，排除规则、安全港、终止和恢复由其全文规定。
+- 历史授权：`v0.1.0`、`v0.1.1` 已按 Apache-2.0 发布，仍适用当时的 Apache-2.0 授权；本次切换不撤销既有授权。
+- 预检与测试强制 `package.json.license`、MITNC-1.1 标识与关键条款、本项目版权，并拒绝上游占位版权与不完整文本。
 
 ## NOT VERIFIED
 
-- 真实 npm 发布、registry 上 `auto-acl` 元数据/tarball、手动凭据/2FA 流程；当前未 commit、未发布、未安装或迁移任何 profile。
+- 真实 npm 发布、registry 上 `auto-acl` 元数据/tarball、手动凭据/2FA 流程；当前许可证切换改动未提交、未发布、未安装或迁移任何 profile。
 - 真实 DSH Desktop 的 Plugin Manager 原生“版本”区块渲染、详情页自动触发/重新检查/刷新、预发布展开复选框与兼容性/弃用/非 bundle 判定、原生“更新”按钮及其 `updateBundle`、确认/进度/HMR/回滚/重启/刷新均 **NOT VERIFIED**。这些由 DSH 宿主实现，不是本插件代码。
 - 真实 registry 答案、网络/signing/代理镜像、`0.2.1` 实际更新或回滚、本地 `file:` 迁移到 registry 均 **NOT VERIFIED**。
 - OIDC、GitHub Actions 自动发布和 CI provenance 不在本版交付/未验证。旧阶段前端运行时与自定义检查/存储行为已被移除，不属于当前需要验证的功能；其历史从未作为当前版本真实宿主验证证据。
-- Host 冻结侧历史说明：`WRITE_OWNER rollback verification failed:` 无原生单独注入触发，纯内存决策测试覆盖其负例；`WRITE_OWNER rollback failed:` 由只读句柄原生测试覆盖。Host 代码未改；当前普通权限最终全量已由 Lead **129/129** 实测通过，包含 decisions、native、smoke 的真实 PowerShell ACL 路径。Gate A 仍待用户验收/授权。
+- Host 冻结侧历史说明：`WRITE_OWNER rollback verification failed:` 无原生单独注入触发，纯内存决策测试覆盖其负例；`WRITE_OWNER rollback failed:` 由只读句柄原生测试覆盖。Host 代码未改；当前普通权限最终全量已由 Lead **130/130** 实测通过，包含 decisions、native、smoke 的真实 PowerShell ACL 路径。Gate A 仍待用户验收/授权。

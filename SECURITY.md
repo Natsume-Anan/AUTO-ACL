@@ -1,8 +1,8 @@
 # 安全策略（Security Policy）
 
-AUTO-ACL 是一个仅面向 Windows、以公开 npm 包 `auto-acl` 为分发方向的 DeepSeek Harness（DSH）**Host-only** ACL 插件。Host 只在权威 `workspace-write` 根目录缺少前置条件时添加一条目录级、非继承的 `WRITE_OWNER` ACE。当前包不包含插件前端运行时、更新网络/存储/UI、定时器或自动更新代码；版本检查与更新完全由 DSH 原生 Plugin Manager 负责。`package.json.version` 为 `0.2.0`，尚未实际发布、未迁移 profile，真实宿主界面及更新行为未验证。本策略适用于本仓库 Host 源码、发布预检、测试以及由本仓库构建的 npm 包或 `.tgz` 产物。
+AUTO-ACL 是一个仅面向 Windows、以公开 npm 包 `auto-acl` 为分发方向的 DeepSeek Harness（DSH）**Host-only** ACL 插件。Host 只在权威 `workspace-write` 根目录缺少前置条件时添加一条目录级、非继承的 `WRITE_OWNER` ACE。当前包不包含插件前端运行时、更新网络/存储/UI、定时器或自动更新代码；版本检查与更新完全由 DSH 原生 Plugin Manager 负责。`package.json.version` 为 `0.2.0`，自该尚未发布的版本起许可证切换为 MITNC-1.1（source-available，非 OSI 开源）；尚未实际发布、未迁移 profile，真实宿主界面及更新行为未验证。本策略适用于本仓库 Host 源码、发布预检、测试以及由本仓库构建的 npm 包或 `.tgz` 产物。
 
-> 当前状态：**`0.2.0` Host-only 实现已完成；本地验证通过（Lead 129/129）；tester 独立验证通过；reviewer 审查通过，无剩余缺陷；Gate A 待用户验收/授权；尚未发布。** Lead 放宽权限最终运行 `node --test --test-isolation=none` 得 tests 129 / pass 129 / fail 0 / cancelled 0 / skipped 0 / todo 0，`duration_ms 11649.2584`（约 11.65 秒），exit 0；分项 release-preflight 10、workspace-preparation 60、decisions 54、native 4、smoke 1。Tester 独立验证可执行项全部 PASS；其受限环境自动发现 76/70/6 的 6 项为既有 Windows PowerShell ACL 启动 `EPERM`，只是历史/受限记录，不是逻辑失败或最终计数，已由 Lead 129/129 复跑。Reviewer 独立审查通过，无任何 Blocker/High/Medium/Low/Nit 缺陷，负向护栏有效且安全护栏未弱化、无新回归。工作树核对：预检 `v0.2.0` exit 0、`v0.2.1` exit 1；pack dry-run `auto-acl@0.2.0` entryCount 14，不含旧前端运行时、release-tools、tests、本地文档、产物或 tgz；`git diff --check` exit 0、受保护路径零 diff、无 staged/tgz/cache、HEAD 仍 `eeeb09f`；未 commit、未创建完成书。真实 npm 发布、DSH 原生版本区块/预发布展开/手动更新、registry 查询、`0.2.1` 更新回滚与 OIDC 等仍 **NOT VERIFIED**；Gate A 待用户验收/授权。
+> 当前状态：**`0.2.0` Host-only 实现与 MITNC-1.1 许可证切换已完成；本地验证通过（Lead 130/130，含新增许可证校验用例）；发布预检与 pack 核验通过；Gate A 待用户验收/授权；尚未发布。** Lead 放宽权限运行 `node --test --test-isolation=none` 得 tests 130 / pass 130 / fail 0 / cancelled 0 / skipped 0 / todo 0，`duration_ms 11124.1854`（约 11.12 秒），exit 0；分项 release-preflight 11、workspace-preparation 60、decisions 54、native 4、smoke 1。预检 `--tag v0.2.0` exit 0、`--tag v0.2.1` exit 1；pack dry-run 为 `auto-acl@0.2.0`、entryCount 14，包含 7923 字节 MITNC-1.1 `LICENSE`，不含旧前端运行时、release-tools、tests、本地文档、产物或 tgz；`git diff --check` exit 0，受保护 Host/ACL 代码与测试零 diff，无 staged/tgz/cache，许可证切换改动未提交。此前 Host-only 收敛提交 `021ab63` 的 Tester/Reviewer 独立验证在许可证切换前完成（Tester 受限环境 76/70/6 的 6 项为既有 PowerShell ACL 启动 `EPERM`；Reviewer 通过无剩余缺陷），不覆盖本轮许可证变更；本轮由 Lead 运行许可证单测与完整测试。真实 npm 发布、DSH 原生版本区块/预发布展开/手动更新、registry 查询、`0.2.1` 更新回滚与 OIDC 等仍 **NOT VERIFIED**；Gate A 待用户验收/授权。
 
 ## 支持的版本
 
@@ -12,6 +12,10 @@ AUTO-ACL 是一个仅面向 Windows、以公开 npm 包 `auto-acl` 为分发方�
 | `<= 0.1.1`（历史版本/基线） | 不支持安全更新，仅保留作历史记录 |
 
 安全修复只针对当前 `0.2.0` 版本线；冻结的 v0.1.1 Host ACL/挂载实现继续作为 Host 基线。建议旧版本用户评估升级到受支持版本。
+
+## 许可证与再分发
+
+自尚未发布的 `0.2.0` 起，本项目采用 **MIT + No Capture License (MITNC-1.1)**，完整条款见 [LICENSE](LICENSE)。`package.json.license` 使用 npm 自定义许可证写法 `"SEE LICENSE IN LICENSE"`。该许可证是 **source-available**，不是 OSI 批准的开源许可证；`NC` 表示 No Capture，并非 NonCommercial；非 Excluded Party 的商业使用、修改、分发、再许可与销售权利仍被允许。被排除主体、安全港、终止与恢复等条件以 LICENSE 原文为准。历史已发布的 `v0.1.0`、`v0.1.1` 按 Apache-2.0 分发，既有授权不因本次切换而撤销。报告安全问题时不得移除或篡改许可证、版权、SPDX 标识或其他权利管理信息。
 
 ## 报告漏洞
 

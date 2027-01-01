@@ -28,6 +28,18 @@ const EXPECTED_SCRIPTS = Object.freeze({
     test: 'node --test',
     'release:preflight': 'node release-tools/release-preflight.mjs',
 });
+const EXPECTED_LICENSE_FIELD = 'SEE LICENSE IN LICENSE';
+const MITNC_LICENSE_MARKERS = Object.freeze([
+    'MIT + No Capture License (MITNC-1.1)',
+    'SPDX-License-Identifier: LicenseRef-MITNC-1.1',
+    'Source-Available License (Not OSI Open Source)',
+    'Copyright (c) 2026 Natsume-Anan',
+    '1. NOTICE, CMI, AND FLOW-DOWN.',
+    '2. NO CAPTURE EXCLUSION AND RESERVATION OF RIGHTS.',
+    '3. DISCLAIMER.',
+    'OR OTHER DEALINGS IN THE WORK.',
+]);
+const UPSTREAM_MITNC_COPYRIGHT = 'Copyright (c) 2026 The Shop';
 const FORBIDDEN_DEPENDENCY_FIELDS = Object.freeze([
     'dependencies',
     'devDependencies',
@@ -178,8 +190,8 @@ export function validateRelease({
         errors.push('private must be removed for a public registry package.');
     if (typeof pkg.description !== 'string' || !pkg.description.trim())
         errors.push('description must be a non-empty string.');
-    if (pkg.license !== 'Apache-2.0')
-        errors.push('license must be "Apache-2.0".');
+    if (pkg.license !== EXPECTED_LICENSE_FIELD)
+        errors.push(`license must be "${EXPECTED_LICENSE_FIELD}" to ship the bundled MITNC-1.1 LICENSE.`);
     if (pkg.author !== 'Natsume-Anan')
         errors.push('author must be "Natsume-Anan".');
     if (!isObject(pkg.repository) || pkg.repository.type !== 'git' || pkg.repository.url !== 'git+https://github.com/Natsume-Anan/AUTO-ACL.git')
@@ -270,8 +282,8 @@ export function validateRelease({
         if (fileExists(licensePath)) {
             try {
                 const license = readText(licensePath);
-                if (!license.includes('Apache License') || !license.includes('Version 2.0'))
-                    errors.push('LICENSE must contain the Apache License, Version 2.0 text.');
+                if (license.includes(UPSTREAM_MITNC_COPYRIGHT) || !MITNC_LICENSE_MARKERS.every(marker => license.includes(marker)))
+                    errors.push('LICENSE must contain the complete MITNC-1.1 text with Copyright (c) 2026 Natsume-Anan (upstream placeholder copyright is not allowed).');
             } catch (error) {
                 errors.push(`LICENSE could not be read: ${error.message}.`);
             }

@@ -2,7 +2,7 @@
   "name": "auto-acl",
   "version": "0.2.0",
   "description": "Automatic Windows workspace-write ACL preparation for DeepSeek Harness; distributed through npm for DSH native Plugin Manager updates.",
-  "license": "Apache-2.0",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Natsume-Anan",
   "repository": {
     "type": "git",

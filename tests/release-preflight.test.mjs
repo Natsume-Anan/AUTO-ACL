@@ -73,7 +73,7 @@ test('public package metadata targets a Host-only auto-acl@0.2.0 bundle', () => 
     assert.equal(pkg.version, '0.2.0');
     assert.equal(Object.hasOwn(pkg, 'private'), false);
     assert.equal(pkg.description, 'Automatic Windows workspace-write ACL preparation for DeepSeek Harness; distributed through npm for DSH native Plugin Manager updates.');
-    assert.equal(pkg.license, 'Apache-2.0');
+    assert.equal(pkg.license, 'SEE LICENSE IN LICENSE');
     assert.equal(pkg.author, 'Natsume-Anan');
     assert.deepEqual(pkg.repository, {
         type: 'git',
@@ -106,8 +106,53 @@ test('public package metadata targets a Host-only auto-acl@0.2.0 bundle', () => 
     assert.equal(fs.existsSync(path.join(ROOT, 'online-update')), false);
     assert.equal(pkg.exports['./client'], undefined);
     const license = read('LICENSE');
-    assert.match(license, /Apache License/);
-    assert.match(license, /Version 2\.0/);
+    assert.match(license, /^MIT \+ No Capture License \(MITNC-1\.1\)\n/);
+    assert.match(license, /^SPDX-License-Identifier: LicenseRef-MITNC-1\.1$/m);
+    assert.match(license, /^Source-Available License \(Not OSI Open Source\)$/m);
+    assert.match(license, /^Copyright \(c\) 2026 Natsume-Anan$/m);
+    for (const marker of [
+        '1. NOTICE, CMI, AND FLOW-DOWN.',
+        '2. NO CAPTURE EXCLUSION AND RESERVATION OF RIGHTS.',
+        '3. DISCLAIMER.',
+        'OR OTHER DEALINGS IN THE WORK.',
+    ]) {
+        assert.ok(license.includes(marker), `LICENSE must include ${marker}`);
+    }
+    assert.equal(license.includes('Copyright (c) 2026 The Shop'), false);
+    assert.equal(license.includes('Apache License'), false);
+});
+
+test('license field and bundled MITNC-1.1 text are strictly validated', () => {
+    assert.deepEqual(validateRelease({ packageJson: clone(pkg), root: ROOT }), []);
+    for (const invalid of ['Apache-2.0', 'MIT', 'LicenseRef-MITNC-1.1', 'SEE LICENSE IN LICENSE ', '', null]) {
+        const fixture = clone(pkg);
+        fixture.license = invalid;
+        assert.match(errorText(validateRelease({ packageJson: fixture, root: ROOT })), /license must be "SEE LICENSE IN LICENSE"/, `license ${String(invalid)} must be rejected`);
+    }
+    const missing = clone(pkg);
+    delete missing.license;
+    assert.match(errorText(validateRelease({ packageJson: missing, root: ROOT })), /license must be "SEE LICENSE IN LICENSE"/);
+
+    const licenseText = read('LICENSE');
+    const withLicenseText = text => validateRelease({
+        packageJson: clone(pkg),
+        root: ROOT,
+        readText(file) {
+            return path.resolve(file) === path.join(ROOT, 'LICENSE') ? text : read(path.relative(ROOT, file));
+        },
+    });
+    const mutations = [
+        ['upstream placeholder copyright', licenseText.replace('Copyright (c) 2026 Natsume-Anan', 'Copyright (c) 2026 The Shop')],
+        ['old Apache text', 'Apache License\nVersion 2.0, January 2004\n'],
+        ['missing SPDX identifier', licenseText.replace('SPDX-License-Identifier: LicenseRef-MITNC-1.1\n', '')],
+        ['missing No Capture section', licenseText.replace('2. NO CAPTURE EXCLUSION AND RESERVATION OF RIGHTS.', '2. REMOVED.')],
+        ['missing disclaimer', licenseText.replace('3. DISCLAIMER.', '3. REMOVED.')],
+        ['truncated text', licenseText.slice(0, -100)],
+    ];
+    for (const [label, mutatedLicense] of mutations) {
+        assert.notEqual(mutatedLicense, licenseText, `${label} mutation must change LICENSE`);
+        assert.match(errorText(withLicenseText(mutatedLicense)), /LICENSE must contain the complete MITNC-1\.1 text/, `${label} must fail preflight`);
+    }
 });
 
 test('Host-only package ships the allowlisted files and excludes stale Client runtime, release tools, tests, local docs, and artifacts', () => {
@@ -210,6 +255,8 @@ test('documentation records the Host-only ACL package, native Plugin Manager upd
     assert.equal(readme.includes('.github/workflows'), false);
     for (const removed of removedRuntimeTerms)
         assert.equal(readme.includes(removed), false, `README must not mention removed runtime: ${removed}`);
+    for (const licenseMarker of ['MIT + No Capture License (MITNC-1.1)', 'LicenseRef-MITNC-1.1', 'SEE LICENSE IN LICENSE', 'source-available', '不是 OSI 批准的开源许可证', 'No Capture', 'Apache-2.0'])
+        assert.ok(readme.includes(licenseMarker), `README records MITNC-1.1 license facts: ${licenseMarker}`);
 
     const security = read('SECURITY.md');
     assert.match(security, /`0\.2\.0`\s*（当前版本）/);
@@ -222,6 +269,8 @@ test('documentation records the Host-only ACL package, native Plugin Manager upd
         assert.equal(security.includes(removed), false, `security policy must not mention removed runtime: ${removed}`);
     for (const oldClaim of ['自动做只读稳定版检查', '自动检查仅使用', '把检查结果、版本、时间或错误写入 Cookie'])
         assert.equal(security.includes(oldClaim), false, `security policy must not retain old current behavior: ${oldClaim}`);
+    for (const licenseMarker of ['MIT + No Capture License (MITNC-1.1)', 'SEE LICENSE IN LICENSE', 'source-available', '不是 OSI 批准的开源许可证', 'Apache-2.0'])
+        assert.ok(security.includes(licenseMarker), `SECURITY records MITNC-1.1 license facts: ${licenseMarker}`);
 
     const technical = read('docs/readme.md');
     assert.match(technical, /状态[：:]\s*`?0\.2\.0`?/);
@@ -238,6 +287,8 @@ test('documentation records the Host-only ACL package, native Plugin Manager upd
     assert.equal(/固定\s*14|entryCount:\s*14/.test(technical), false);
     for (const removed of removedRuntimeTerms)
         assert.equal(technical.includes(removed), false, `technical documentation must not mention removed runtime: ${removed}`);
+    for (const licenseMarker of ['MIT + No Capture License (MITNC-1.1)', 'LicenseRef-MITNC-1.1', 'SEE LICENSE IN LICENSE', 'source-available', '不是 OSI 批准的开源许可证', 'Apache-2.0'])
+        assert.ok(technical.includes(licenseMarker), `technical documentation records MITNC-1.1 license facts: ${licenseMarker}`);
     assert.match(readme, /不下载[^。]*不安装|不自动更新|不会下载/);
 });
 
@@ -297,7 +348,7 @@ test('every required repository and package file must be a regular file, never a
 test('preflight reports metadata, wiring, allowlist, tag, and required-file failures', () => {
     assert.match(errorText(mutated(fixture => { fixture.private = true; })), /private must be removed/);
     assert.match(errorText(mutated(fixture => { fixture.private = false; })), /private must be removed/);
-    assert.match(errorText(mutated(fixture => { delete fixture.license; })), /license must be "Apache-2\.0"/);
+    assert.match(errorText(mutated(fixture => { delete fixture.license; })), /license must be "SEE LICENSE IN LICENSE"/);
     assert.match(errorText(mutated(fixture => { fixture.repository.url = 'https://example.invalid/repo.git'; })), /repository must point/);
     assert.match(errorText(mutated(fixture => { fixture.homepage = 'https://example.invalid/'; })), /homepage must point/);
     assert.match(errorText(mutated(fixture => { fixture.bugs.url = 'https://example.invalid/'; })), /bugs\.url must point/);

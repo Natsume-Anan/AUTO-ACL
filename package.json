@@ -1,7 +1,7 @@
 {
   "name": "auto-acl",
   "version": "0.2.0",
-  "description": "Automatic Windows workspace-write ACL preparation and read-only stable update checks for DeepSeek Harness.",
+  "description": "Automatic Windows workspace-write ACL preparation for DeepSeek Harness; distributed through npm for DSH native Plugin Manager updates.",
   "license": "Apache-2.0",
   "author": "Natsume-Anan",
   "repository": {

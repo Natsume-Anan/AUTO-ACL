@@ -72,7 +72,7 @@ test('public package metadata and Host plus Client wiring target auto-acl@0.2.0'
     assert.equal(pkg.name, 'auto-acl');
     assert.equal(pkg.version, '0.2.0');
     assert.equal(Object.hasOwn(pkg, 'private'), false);
-    assert.equal(pkg.description, 'Automatic Windows workspace-write ACL preparation and read-only stable update checks for DeepSeek Harness.');
+    assert.equal(pkg.description, 'Automatic Windows workspace-write ACL preparation for DeepSeek Harness; distributed through npm for DSH native Plugin Manager updates.');
     assert.equal(pkg.license, 'Apache-2.0');
     assert.equal(pkg.author, 'Natsume-Anan');
     assert.deepEqual(pkg.repository, {
@@ -167,7 +167,7 @@ test('package ships the whole online-update directory and excludes release tools
     assert.equal(fs.existsSync(path.join(ROOT, '.github/workflows/publish.yml')), false, 'no release workflow is part of this delivery');
 });
 
-test('documentation records the shipped Client feature, manual distribution, and unverified external steps', () => {
+test('documentation records the inert compatibility boundary, native Plugin Manager updates, and unverified external steps', () => {
     for (const relative of [
         'README.md',
         'SECURITY.md',
@@ -190,54 +190,62 @@ test('documentation records the shipped Client feature, manual distribution, and
         assert.ok(fs.statSync(path.join(ROOT, relative)).isFile(), `required file exists: ${relative}`);
     }
 
+    const removedClientImplementation = [
+        'auto_acl_update_config', 'autoAclUpdate', 'plugins.bundle.config', 'plugins.detail.badge',
+        'listBundles', 'listVersions', 'remoteAccess', 'AbortSignal', 'intervalHours',
+    ];
+    const packageDescription = pkg.description.toLowerCase();
+    for (const claim of ['read-only', 'stable update', 'automatic update check', 'self-check'])
+        assert.equal(packageDescription.includes(claim), false, `description must not claim removed behavior: ${claim}`);
+    assert.match(packageDescription, /acl preparation/);
+    assert.match(packageDescription, /npm/);
+    assert.match(packageDescription, /dsh native plugin manager updates/);
+
     const readme = read('README.md');
     assert.match(readme, /状态[：:]\s*`?0\.2\.0`?/);
     assert.match(readme, /release-tools\/release-preflight\.mjs/);
     assert.match(readme, /online-update/);
-    assert.match(readme, /30\s*秒|30,000|30000/);
-    assert.match(readme, /4\/6\/8\/12\/24|4、6、8、12、24/);
-    assert.match(readme, /Cookie/i);
-    assert.match(readme, /registry/);
-    assert.match(readme, /NOT VERIFIED/);
+    for (const marker of [
+        '惰性', '无副作用', 'DSH 原生 Plugin Manager', '无后台自动检查', '不下载、不安装、不自动更新',
+        '默认隐藏预发布', '显示预发布版本', '手动更新预发布', 'file:', 'registry', 'NOT VERIFIED', 'v0.2.0.1',
+    ]) {
+        assert.ok(readme.includes(marker), `README records current boundary: ${marker}`);
+    }
     assert.match(readme, /尚未发布|未发布/);
     assert.equal(readme.includes('scripts/release-preflight.mjs'), false);
     assert.equal(readme.includes('.github/workflows'), false);
+    for (const removed of removedClientImplementation)
+        assert.equal(readme.includes(removed), false, `README must not document removed implementation: ${removed}`);
 
     const security = read('SECURITY.md');
     assert.match(security, /`0\.2\.0`\s*（当前版本）/);
     assert.match(security, /`<= 0\.1\.1`/);
-    assert.match(security, /Cookie/);
+    for (const marker of ['惰性', '无副作用', 'DSH 原生 Plugin Manager', 'updateBundle', 'registry', 'NPM_TOKEN', 'OIDC', 'NOT VERIFIED']) {
+        assert.ok(security.includes(marker), `security policy records current boundary: ${marker}`);
+    }
     assert.match(security, /只读|read-only/i);
-    assert.match(security, /registry/);
-    assert.match(security, /NPM_TOKEN/);
-    assert.match(security, /OIDC/);
     assert.equal(security.includes('.github/workflows'), false);
+    for (const removed of removedClientImplementation)
+        assert.equal(security.includes(removed), false, `security policy must not describe removed behavior: ${removed}`);
+    for (const oldClaim of ['自动做只读稳定版检查', '自动检查仅使用', '把检查结果、版本、时间或错误写入 Cookie'])
+        assert.equal(security.includes(oldClaim), false, `security policy must not retain old current behavior: ${oldClaim}`);
 
     const technical = read('docs/readme.md');
     assert.match(technical, /状态[：:]\s*`?0\.2\.0`?/);
-    assert.match(technical, /联网更新功能（v0\.2\.0）/);
+    assert.match(technical, /纯 DSH 原生更新|纯原生修订/);
     assert.match(technical, /分发与手动发布/);
     for (const marker of [
-        'online-update/client.js',
-        'release-tools/release-preflight.mjs',
-        'auto_acl_update_config',
-        'autoAclUpdate',
-        'plugins.bundle.config',
-        'plugins.detail.badge',
-        'listBundles',
-        'listVersions',
-        'AbortSignal',
-        '30,000',
-        '4、6、8、12、24',
-        'Cookie',
-        'NOT VERIFIED',
-        'v0.1.1',
+        'online-update/client.js', 'release-tools/release-preflight.mjs', '惰性兼容', '无副作用',
+        'DSH 原生 Plugin Manager', 'updateBundle', '显示预发布版本', '手动更新预发布版本', 'file:',
+        'registry', 'NOT VERIFIED', 'v0.1.1', 'v0.2.0.1',
     ]) {
-        assert.ok(technical.includes(marker), `technical documentation records ${marker}`);
+        assert.ok(technical.includes(marker), `technical documentation records current boundary: ${marker}`);
     }
     assert.equal(technical.includes('scripts/release-preflight.mjs'), false);
     assert.equal(technical.includes('.github/workflows'), false);
     assert.equal(/固定\s*14|entryCount:\s*14/.test(technical), false);
+    for (const removed of removedClientImplementation)
+        assert.equal(technical.includes(removed), false, `technical documentation must not describe removed implementation: ${removed}`);
     assert.match(readme, /不下载[^。]*不安装|不自动更新|不会下载/);
 });
 

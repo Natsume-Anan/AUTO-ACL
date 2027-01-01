@@ -1,8 +1,8 @@
 # AUTO-ACL
 
-> 状态：当前版本 `0.1.1`，未安装或启用到任何 DSH profile。本仓库提供独立插件源码、说明与测试；“文件存在”不等于已经安装或生效。`.tgz` 构建产物是本地未跟踪文件，不随仓库跟踪。
+> 状态：`0.2.0` 公开 npm 分发与联网更新功能实现；阶段 A 已实施，本地验证通过（Lead 144/144）；reviewer 复审通过（M1/L1–L6 全部关闭，无剩余缺陷），Gate A 待用户验收/授权；尚未发布到 npm，未安装或迁移任何 DSH profile。v0.1.1 Host ACL/事件挂载 runtime 保持冻结；v0.2.0 新增随包的只读 Client 自动检查、分发接线、独立发布预检与测试。`.tgz` 构建产物是本地未跟踪文件，不随仓库跟踪。
 
-AUTO-ACL 是一个仅面向 Windows 的 DSH Host-only bundle。在 `workspace-write` 会话准备执行受限本地工具前，它为权威工作区根目录补齐一条目录级、非继承的 `WRITE_OWNER`（`TakeOwnership`）ACE。v0.1.1 通过 DSH 的 Agent 与会话事件按 Session、按当前根目标一次性触发准备；写后验证与失败回滚仍通过同一个目录句柄和原始安全描述符字节完成。它只做这一项前置准备，不是第二套沙箱。
+AUTO-ACL 是一个仅面向 Windows 的 DSH Host + Client bundle。Host 半侧在 `workspace-write` 会话准备执行受限本地工具前，为权威工作区根目录补齐一条目录级、非继承的 `WRITE_OWNER`（`TakeOwnership`）ACE。v0.1.1 通过 DSH 的 Agent 与会话事件按 Session、按当前根目标一次性触发准备；写后验证与失败回滚仍通过同一个目录句柄和原始安全描述符字节完成。它不是第二套沙箱。v0.2.0 新增的 `online-update/client.js` 随 npm 包分发，只在 DSH Web 客户端运行期间只读查询 DSH 配置的 npm registry 是否有稳定新版；它不下载、不安装、不自动更新。
 
 ## 功能边界
 
@@ -11,8 +11,8 @@ AUTO-ACL 是一个仅面向 Windows 的 DSH Host-only bundle。在 `workspace-wr
 - 不自动撤销以后由宿主或用户修改的 ACE，不自动清理备份，不主动“修复”宿主权限。
 - Windows PowerShell 5.1（`powershell.exe`）是 ACL 实际执行解释器；脚本要求 `FullLanguage`。启动时清除继承的 `PSModulePath`，使 5.1 会话不从外部继承的模块搜索路径加载模块、保持执行环境可预测；该清理独立于生产脚本具体调用哪些 API。随后加载纯 ASCII、C# 5 兼容的 `bin/workspace-acl-dacl.cs`。执行策略、ConstrainedLanguage、域策略或管理员安全软件仍可能阻止运行。
 - `index.js` 仍导出 `name = 'auto-acl'`、`inject = ['sandboxPolicy', 'tools']` 与 `apply(ctx)`；可选 `workingDirectory` 服务只通过 `ctx.get('workingDirectory')` 读取，不加入必需 inject。
-- 没有 `Config`、依赖、peerDependencies、构建脚本或安装脚本。`package.json` 版本为 `0.1.1`，`files` 不包含本地维护文档 `AGENTS.md` 与 `改良方案.md`。
-- 低完整性旧文件/旧 Medium 目录的遗留问题只记录在本地维护文档 `改良方案.md`（不随仓库发布），不是 AUTO-ACL 的功能，本仓库也不声称修复它。
+- 没有 `Config`、运行时/开发依赖、peerDependencies、构建脚本或安装脚本。`package.json` 版本为 `0.2.0`，面向公开 npm registry；`exports["./client"]` 指向 `./online-update/client.js`，`dsh.client` 声明 Web Client 接线。`files` 精确白名单包含整个 `online-update` runtime 与对外文档 `README.md`、`SECURITY.md`、`docs/readme.md`；不包含本地维护文档 `AGENTS.md`、`改良方案.md`、`release-tools`、`tests`、`.github`、`.agents-work`、`Build_artifacts` 或 tgz。npm 自动包含 `LICENSE`。
+- 低完整性旧文件/旧 Medium 目录的遗留问题只记录在本地维护文档 `改良方案.md`（ignored、不随仓库发布），不是 AUTO-ACL 的功能，本仓库也不声称修复它。
 
 ## 触发与 Session/根目标状态机（v0.1.1）
 
@@ -132,6 +132,86 @@ AUTO-ACL workspace preparation failed after 2 attempts; manual intervention is r
 - host-only 的 `\\wsl.localhost\` 与 `\\wsl$\` 也返回 `wsl-redirector`。
 - 不接受 `\\wsl.localhost.evil\...`、普通 UNC 或本地盘。
 
+## 联网更新功能（v0.2.0）
+
+v0.2.0 将联网更新实现为插件的 **Client 半侧 runtime**，代码只位于 `online-update/`，整个目录随 npm 包分发；Host ACL/事件挂载代码与 `LICENSE` 零改动。该功能只做只读稳定版检查，**不提供自动下载、安装、更新按钮或自动切换版本**。
+
+### 模块形态与 DSH Client 接线
+
+- `online-update/client.js` 是非 ESM 的 DSH 浏览器模块：`window.__ModuleLoader__.load({ id: 'auto-acl', factory(require) { ... } })`。工厂内唯一 `require('react')` 来自 DSH 浏览器模块表；无 JSX、构建步骤、第三方依赖或任何 `@deepseek-ai/*` 运行时导入。返回对象包含 `inject` 与 `apply(ctx)`，不是 ES module export。
+- `package.json` 的 `exports["./client"]` 为 `./online-update/client.js`；`dsh.client` 为 `platform: "web"`、`immediately: true`、`inject: ["@deepseek-ai/dsh-client-ui-plugin-manager"]`。`dsh.client.inject` 是包名加载依赖边；factory 返回对象的 Cordis `inject` 才是服务注入。
+- Cordis 注入为 `['slots', 'locale', 'remote', 'remote.pluginManager', 'remoteAccess']`。`remote` 与 `remoteAccess` 在 Client 源码中实际可注入（内置插件管理器 `apply` 同样使用），不能因 live Service 目录未列出而删除。不存在 `apply` 内的模块级可变状态；配置、快照、timer、generation、AbortController、订阅与 disposer 全在单次 `apply` 实例闭包中。
+- `dsh.client.immediately: true` 只是包清单的模块激活字段，**不是自动启动定时器的因果原因**。真正的调度起点是 `apply(ctx)` 内的 `ctx.effect`：effect 注册界面/词典/订阅/权限观察并启动当前实例的调度，dispose 时统一清理。
+
+### 配置模型与 Cookie 持久化
+
+- 默认配置 `{ enabled: true, intervalHours: 8 }`；`intervalHours` 只允许离散值 **4、6、8、12、24** 小时。`enabled` 必须为布尔，间隔必须为整数档位。
+- 仅用 host-only Cookie `auto_acl_update_config` 保存配置。值为 `encodeURIComponent(JSON.stringify({ enabled, intervalHours }))`，写入属性为 `Path=/; Max-Age=31536000; SameSite=Strict`；本地 HTTP 不加 `Secure`。原因：DSH Desktop GUI 的本地端口可能变化，`localStorage` 按 origin（含端口）隔离，不可靠。
+- 读取严格解析：Cookie 缺失、URL 解码/JSON 失败、非 plain object、缺字段、多出未知字段、错误类型或不在档位的值都回落默认，不抛异常。Cookie 不包含 schema 版本、版本号、检查结果、最后检查时间、错误、timer 或 requestId。
+- 每次 `enabled`/`intervalHours` 改动先校验、写 Cookie，再立即回读确认与候选配置完全相等。`document` 不存在/不可访问、写入抛错、写入被静默忽略、回读缺失/损坏/不一致都算失败：**保留内存旧配置与旧调度，令 `configError` 为保存失败并在配置区显示 `role="alert"` 提示，不假装保存成功**。后续成功写入才清除该错误。配置写入仅发生在用户修改配置动作中，检查结果绝不写入任何持久化介质。
+
+### 只读 Remote、权限与稳定版筛选
+
+- 自动检查只调用 `ctx.remote.pluginManager.listBundles({ names: ['auto-acl'] })` 和 `ctx.remote.pluginManager.listVersions('auto-acl', {}, signal)`。不传 `options.registry`，沿用 DSH 已配置的 registry/镜像与回退；不直连 registry、GitHub 或 npm CLI。运行时绝不调用 `updateBundle`、`installBundle`、`removeBundle`、`cancelInstall`，也不使用 `fetch`、XHR 或 WebSocket。
+- `listBundles` 返回 `Promise<{ ok: true, value } | { ok: false, error }>`，**没有 AbortSignal 参数、不可中止**；关闭/权限撤回/事件失效后只丢弃其未结算结果的 generation，迟到 Promise 不产生 `listVersions` 调用、不回写状态、不安排 timer。`listVersions(name, options, signal)` 的第三参才是 `AbortSignal`；模块为每次在途检查创建 controller，关闭开关、权限撤回或 dispose 时 abort，并同时递增 generation 防止底层不守 signal 时仍回写。
+- 业务拒绝可能是 `ok: true` 且 `value.status === 'refused'`，失败原因同时保留 `problem` 与 `reason`；`ok: false` 的 `error.message`、同步/异步异常也归一为失败态。无权限或无法识别的响应不显示“已是最新”。`lastCheckedAt` 是完成一次检查时的内存时间戳（`Date.now()` 毫秒数），不持久化。
+- 读取 `listBundles` 后仅当找到 `name === 'auto-acl' && installed === true` 且 `update === 'registry'` 才继续调用 `listVersions`。`file:` tgz、本地路径或 Git 等非 registry 来源返回 `phase: 'unavailable'`、`failureReason: 'not-registry'`，不调用 `listVersions`；未找到已安装项为 `not-installed`。
+- `listVersions` 的 `status: 'listed'` 中 `versions` 已按服务顺序新到旧。只取**第一个** `bundle === true && prerelease === false && deprecated === undefined && incompatible === undefined` 且版本为非空字符串的项，不自行重排、不把预发布当作更新；列为空或没有合格项才是 `up-to-date`（`latestVersion: null`）。`installed` 为当前版本。`latestVersion` 非空时为 `update-available`。预发布、弃用、不兼容、非 bundle 永不提示为可更新。
+- 自动调度必须**同时**持有 `ctx.remoteAccess.whenAccess('pluginManager/listBundles', callback)` 与 `whenAccess('pluginManager/listVersions', callback)` 的授权；callback 同步安装，返回 disposer（或可迭代 disposer）由 Remote Access 撤销时清理。无任一权限、尚未允许或任一撤回：取消 timer、abort 可中止请求、清结果，`enabled` 时 `phase: 'unavailable'` / `failureReason: 'permission-denied'`，不调用任何 Remote；恢复两项授权后重新等待完整 30,000ms 首检，不立即检查。
+- `ctx.remote.$on('plugin-manager/changed', handler)` 返回 disposer。payload 不带包名，handler 只清理过期内存结果并使在途结果失效（若在途可 abort；随后安排当前间隔的下一次常规等待），**不触发立即检查、不写 Cookie/配置文件、不调用更新 API**。若已有周期 timer 等待，只清结果、不重置该 timer；`dispose` 时取消事件订阅。
+
+### 调度、开关、间隔与清理
+
+- `apply` 读 Cookie（或默认）后，仅在 `enabled === true` 且两项权限均就绪时注册一个自动检查 timer。注册/重新开启后**固定延迟 30,000ms** 首检；首检延迟不受后续改间隔影响。到点后在 `checking` 状态发起只读链；同一时刻最多一个在途检查，在途期间 timer 已清除且不会重入。
+- 每次检查完成（成功、业务拒绝、网络异常或不可用）后，若仍启用、有权且当前实例有效，则从完成时刻起按**当前** `intervalHours * 3,600,000` 排下一次周期等待。失败不立即重试、不指数重试；手动重新检查属于内置管理器。
+- 修改间隔成功：若当前是周期 timer 等待，取消旧 timer 并按新间隔从当前时刻重排，**不立即检查**；若当前是首检等待，不改变原 30,000ms 到期时间；若检查在途，不中止该次请求，完成时按新间隔排下一次；若关闭/无权，仅保存配置。
+- `enabled` 由开变关并保存成功：取消 timer、abort 在途 `listVersions`、递增 generation、清空 `currentVersion`/`latestVersion`/`lastCheckedAt`/`failureReason`，快照为 `phase: 'disabled'`，徽标只显示关闭状态而不显示旧的可更新/已最新结果。关闭期间权限变化不触发 Remote。重新开启并保存成功：丢弃旧结果，重新从当前时刻等待 30,000ms 首检，之后按当前间隔。
+- 完整退出并重启 DSH 的新 Client 实例重新读 Cookie，只恢复 `enabled`/`intervalHours`，所有结果/时间/失败原因重新为空，重新等待 30,000ms 首检。`dispose` 标记结束、取消 timer、abort 在途、清除事件/权限/词典/槽位 disposer 与订阅者；迟到 Promise 不发布快照、不重排、不更新 store。HMR/卸载释放旧 Client 后，新版本实例从干净状态开始。
+
+### 状态快照与方案 B UI
+
+- 内存快照字段：`enabled`、`intervalHours`、`phase`（`idle` / `checking` / `up-to-date` / `update-available` / `error` / `disabled` / `unavailable`）、`currentVersion`、`latestVersion`（无可更新时为 `null`）、`lastCheckedAt`（内存时间或 `null`）、`failureReason`、`configError`。状态只存在当前 `apply` 实例闭包。
+- 共享状态是一个 tiny store：`getSnapshot()` 返回稳定快照对象，`subscribe(listener)` 返回取消订阅函数，状态改变时通知；`publish` 吸收订阅者异常且 disposal 后不再通知。只注册两个公开槽位：
+  - `plugins.bundle.config` keyed，`key: 'auto-acl'`，带 `locale: 'autoAclUpdate'`。详情页只传 `view: 'page'`/可选 `form`，没有 `subject`；配置组件在 `view !== 'page'` 返回 `null`。`inject` 返回 `hooks: { updateState: store }` 与 `setEnabled`/`setIntervalHours` 动作，组件通过 `props.useUpdateState(selector)` 订阅。
+  - `plugins.detail.badge` list，唯一 id `auto-acl.update-badge`，owner props `{ subject }`；仅当 `subject.kind === 'bundle' && subject.pkg.name === 'auto-acl'` 返回只读 `span`，其他 bundle/row/item/缺失 subject 返回 `null`。只用 `role="status"`/`aria-live="polite"` 的文本徽标，不设固定 `aria-label`；accessible name 由随状态变化的文本提供（等待/检查中/可更新/已最新/失败/关闭/不可用），不是按钮。测试验证的是 React 元素属性/文本推导，真实浏览器的可访问性树仍 NOT VERIFIED。
+- 不注册 `plugins.detail.actions` 或 `plugins.detail.section`，不创建任何“检查更新/重新检查/立即更新/更新到”按钮。配置面板只有原生可访问的 checkbox（`role="switch"`）与仅含 4/6/8/12/24 的 `<select>`，并显示状态、当前版本、最新可更新稳定版、最后检查时间、失败原因、配置未保存警报与说明。中英词典注册在自有 `ctx.locale.register('autoAclUpdate', { zh, en })`，两语言键一致；不修改 `locale/**`。
+- 样式引用经人工对照 DSH 源码核对的命名主题 token：`--dsw-alias-bg-layer-1`、`--dsw-alias-border-l1`、`--dsw-alias-label-primary`、`--dsw-alias-label-secondary`、`--dsw-alias-brand-primary`、`--dsw-alias-state-error-primary`、`--dsw-alias-state-success-primary`、`--dsw-alias-state-warn-primary`。自动化只静态断言源码引用这些名称及默认配置渲染的内联样式含相应 token 字符串；不解析 CSS 主题、不计算对比度、不证明真实桌面 WebView 的最终色彩/视觉/焦点行为，真实主题视觉仍 **NOT VERIFIED**。不 require `@deepseek-ai/dsh-client-ui-primitives` 或其他内置包，不查询/改写内置管理器 DOM 或样式。
+- **内置“版本”区块的手动操作前提**：DSH 内置 `VersionSection` 只对 registry 安装且 `pkg.update === 'registry'` 的第三方 bundle 显示“重新检查/更新到…”；当前本地 `file:...tgz` 安装没有该内置版本区块按钮，也不能被自动查询。迁移到 registry 安装后，手动检查与执行更新全部由 DSH 内置区块调用其自身接口完成，执行/进度/确认/兼容性校验/回滚/重启提示/列表刷新归 DSH。插件只并存显示自己的只读状态区与徽标，不隐藏、替换或伪造内置区块，不调用写接口。
+
+## 分发与手动发布
+
+### 包边界与脚本位置
+
+- `online-update/` 是插件 runtime 的一部分，**整个目录**进入 `package.json.files` 并随 npm 包分发。当前仅 `online-update/client.js`；行为测试在 `tests/online-update.test.mjs`，不进入包。
+- `release-tools/release-preflight.mjs` 是独立发布维护工具，**不属于 runtime、不随包**。模块默认根为自身目录的父目录（仓库根），不依赖 `process.cwd()`，测试可注入 `root`/文件系统钩子。只导入 Node 内置 `node:fs`（仅默认绑定）、`node:path`、`node:url` 的只读命名导出；不联网、不调用 npm、不写文件、不启动子进程、不读取凭据环境变量、不导入 `online-update/`，不检查任何 GitHub workflow 或 Git 状态。递归/别名/动态 `import()`、`require`、`process.env`/方括号索引、fs 写入/打开及网络全局由注释/字符串感知的词法扫描防回归；运行时 fs 钩子另证实际只调用 `readFileSync`/`statSync`，任何被调用的写方法会立即报错并记录。
+- `package.json.files` 精确为 `index.js`、`lib`、`bin`、`cordis.patch.yml`、`locale`、`icon.svg`、`online-update`、`README.md`、`SECURITY.md`、`docs/readme.md`；`LICENSE` 由 npm 自动包含。明确排除 `release-tools`、`tests`、`scripts`、`.github`、`.agents-work`、`AGENTS.md`、`改良方案.md`、整个 `docs` 目录（只允许明确文件 `docs/readme.md`）、`Build_artifacts`、`BuildSrc`、`*.tgz`。最终文件数/列表以实际 `npm pack --dry-run` 输出为准，不设固定旧验收数字。
+- 公开 npm 元数据：`name: auto-acl`、`version: 0.2.0`、移除 `private`、`license: Apache-2.0`、author `Natsume-Anan`、GitHub repository/homepage/bugs、关键词与 `publishConfig` npmjs/public。没有依赖字段、生命周期/构建脚本；`scripts` 仅 `test: node --test` 与 `release:preflight: node release-tools/release-preflight.mjs`。保持 `type/main/os/engines.dsh/dsh.bundle.patch` 等 Host 配置；新增 `./client` export 与 `dsh.client`。
+- `publishConfig` 必须是普通对象且仅允许 `registry`、`access` 两键，值分别精确为 `https://registry.npmjs.org/` 与 `public`；任何额外键（包括 `tag`、`provenance`、`ledger` 等，即使值为 `undefined`）、缺键、数组或错误值均被预检拒绝。所需仓库/包文件必须是普通文件：默认 `fs.statSync(file).isFile()`，异常按不存在；用目录替换任一必需文件都会失败。
+
+### 预检与本地验证命令
+
+```powershell
+node --check online-update/client.js
+node --check release-tools/release-preflight.mjs
+node --check tests/online-update.test.mjs
+node --check tests/release-preflight.test.mjs
+node release-tools/release-preflight.mjs --tag v0.2.0
+node release-tools/release-preflight.mjs --tag v0.2.1   # 预期非零失败
+node --test --test-isolation=none
+npm pack --dry-run --json --ignore-scripts
+git diff --check
+```
+
+- 预检校验公开元数据、版本合法 semver/无 `private`、Host+Client `exports`/`dsh` 接线、依赖/脚本禁令、精确包白名单及禁止路径、必需文件存在（含 `online-update/client.js`、`release-tools/release-preflight.mjs`、`LICENSE`、三份文档）、License 文本与当前版本标记；支持 `--tag <tag>`/`--tag=<tag>`，必须精确为 `v${version}`，缺 tag 跳过标签校验。错误打印明细并 exit 1；成功输出 `Release preflight passed: auto-acl@<version> ...`。CLI 只调用预检，不执行打包/测试。
+- `npm pack --dry-run` 是独立打包清单验证，不代替真实 tarball 核验。dry-run 成功不表示已发布。
+
+### 手动发布与迁移流程（尚未验证）
+
+- 阶段 A 只实施、评审与本地验证；不 commit/push/tag/publish/install/迁移 profile。发布前需要用户明确授权并确认 npm 官方 registry 上 `auto-acl` 名称仍可用；若被占用停下请求决定，不静默改 scoped 名或包名。
+- 阶段 B 由用户本机完成 `npm login` + 2FA，核对预检/全量测试/dry-run 清单后授权提交并打对应 tag；实际发布使用受控手动 `npm publish --access public --ignore-scripts`。凭据、OTP、token 不入仓库、Cookie、日志或聊天。发布后核验 registry 的版本/元数据/dist tarball，并确认包含 `online-update` runtime、排除 release-tools/tests/本地文档/CI/构建产物/tgz。
+- `.github` 在此工作区是现代化扩展钩子而非本项目 Actions；本版不新增/修改 `.github` 发布配置，不交付 GitHub workflow、OIDC 或自动 CI provenance。相关能力保持 **NOT VERIFIED**/后续另行设计。`NPM_TOKEN` 不是运行时配置，插件从不读取发布凭据。
+- 阶段 C 需另行授权把真实 profile 从本地 `file:` tgz 通过插件管理器一次性迁移为 registry `auto-acl@0.2.0`，再验证详情页 UI、30 秒首检、开关/档位、Cookie 跨完全重启、失败不立即重试及内置版本区块手动更新。要实际验证更新执行需另授权发布更高稳定版（如 `0.2.1`）并在内置区块确认；回滚/列表刷新由 DSH 管理。上述真实发布、UI、Cookie 持久化、在线更新执行与 0.2.1 更新全部 **NOT VERIFIED**。
+
 ## 已知限制与未验证项
 
 - v0.1.1 **未安装到任何 DSH profile，未完成真实 DSH 宿主事件集成验证**；挂载状态机由纯 Node 假 ctx 多事件测试覆盖，不宣称已在实际 Agent 生命周期或 UI 验证。
@@ -147,41 +227,50 @@ AUTO-ACL workspace preparation failed after 2 attempts; manual intervention is r
 
 ```powershell
 node --check lib/workspace-preparation.js
+node --check online-update/client.js
+node --check release-tools/release-preflight.mjs
+node --check tests/online-update.test.mjs
+node --check tests/release-preflight.test.mjs
+node --check tests/workspace-preparation.test.mjs
+node release-tools/release-preflight.mjs --tag v0.2.0
+node --test --test-isolation=none tests/online-update.test.mjs
+node --test --test-isolation=none tests/release-preflight.test.mjs
 node --test --test-isolation=none tests/workspace-preparation.test.mjs
 node --test --test-isolation=none tests/workspace-acl-decisions.test.mjs
 node --test --test-isolation=none tests/workspace-acl-native.test.mjs
 node --test --test-isolation=none tests/workspace-acl-smoke.test.mjs
 node --test --test-isolation=none
+npm pack --dry-run --json --ignore-scripts
 ```
 
-- `tests/workspace-preparation.test.mjs`：低层纯单测与 mount 状态机。低层保留超时 30000ms、环境清理、spawn 参数、DSH_HOME、Promise 错误语义、路径/reparse/缓存/close 等。mount 覆盖 A–M：初始 ws 等待 run 与五工具原值、ready 快路径零 resolve/override/defaultMode/fs/run；初始非 ws 不 resolve；权限切换不重触发；两次不同失败门禁与 Last error；首败次成；捕获 policy 在模式切 read-only 后仍复用；无效根两次不重 resolve；resolve 失败重试遇非 ws 不 prepare/mark ready；同根 hint 失败复用；并发共享 target/低层 pending/cache；跳过边界在 ready/preparing/failed/deferred 均立即 next；远端初始不建状态与切本地 fallback；untracked 事件、重复同根、agent/disposed、HMR；rootA↔rootB 新目标、旧失败不阻挡新根、切回旧根不重试、非 ws 只失效；disposer 幂等/停监听/排水/关闭错误/失败吸收；非 win32 不注册；package version 0.1.1。评审补强覆盖 B1a–B1e（非权威 hint 不成为 targets 别名、A ready/failed/preparing、权威 hint 直复用、非 ws 后重解析、provisional 提升到不同权威 key 后清理且 H 独立）与 B2a–B2d（provisional 二试命中既有 A ready/failed/preparing 时合并去重、既有 preparing 等待传播、二试期间或重入时新根 C 不被覆盖、提升准备完成后 C 保持当前），另含四个 `agent/created` source、fake timeout 两次尝试传播。B4 补强 B1f-1–B1f-7：首次 resolve 同步重入新根 C 后，外层分别成功新建权威 A、命中既有 A ready/failed/preparing、首次 resolve 抛错的全部出口；验证 C 保持 active/cwdHint、C preparing 时工具不前移、C ready 才放行、C failed 按 C 原错误门禁、后台 A 缓存且切回复用、hint 别名隔离、非 ws 重入 active 为 null 仍保护提示、已有等待者从 A 跟随到 C（工具与 `agent/created`，含 C ready/failed）。全部为假 ctx/run/文件系统 `os.tmpdir` 夹具的无副作用测试。
+- `tests/workspace-preparation.test.mjs`：低层纯单测与 mount 状态机。低层保留超时 30000ms、环境清理、spawn 参数、DSH_HOME、Promise 错误语义、路径/reparse/缓存/close 等。mount 覆盖 A–M：初始 ws 等待 run 与五工具原值、ready 快路径零 resolve/override/defaultMode/fs/run；初始非 ws 不 resolve；权限切换不重触发；两次不同失败门禁与 Last error；首败次成；捕获 policy 在模式切 read-only 后仍复用；无效根两次不重 resolve；resolve 失败重试遇非 ws 不 prepare/mark ready；同根 hint 失败复用；并发共享 target/低层 pending/cache；跳过边界在 ready/preparing/failed/deferred 均立即 next；远端初始不建状态与切本地 fallback；untracked 事件、重复同根、agent/disposed、HMR；rootA↔rootB 新目标、旧失败不阻挡新根、切回旧根不重试、非 ws 只失效；disposer 幂等/停监听/排水/关闭错误/失败吸收；非 win32 不注册及 package 版本 0.2.0。评审补强覆盖 B1a–B1e（非权威 hint 不成为 targets 别名、A ready/failed/preparing、权威 hint 直复用、非 ws 后重解析、provisional 提升到不同权威 key 后清理且 H 独立）与 B2a–B2d（provisional 二试命中既有 A ready/failed/preparing 时合并去重、既有 preparing 等待传播、二试期间或重入时新根 C 不被覆盖、提升准备完成后 C 保持当前），另含四个 `agent/created` source、fake timeout 两次尝试传播。B4 补强 B1f-1–B1f-7：首次 resolve 同步重入新根 C 后，外层分别成功新建权威 A、命中既有 A ready/failed/preparing、首次 resolve 抛错的全部出口；验证 C 保持 active/cwdHint、C preparing 时工具不前移、C ready 才放行、C failed 按 C 原错误门禁、后台 A 缓存且切回复用、hint 别名隔离、非 ws 重入 active 为 null 仍保护提示、已有等待者从 A 跟随到 C（工具与 `agent/created`，含 C ready/failed）。全部为假 ctx/run/文件系统 `os.tmpdir` 夹具的无副作用测试。
+- `tests/online-update.test.mjs`（v0.2.0，**16 项**离线行为测试）：用 Node 内置 `node:vm` 加载浏览器模块，提供 fake loader/React/Client ctx、受控时钟与 AbortController、假 Cookie `document`、假只读 Remote。覆盖模块 id/注入/仓库接线/唯一允许的 `require('react')`、locale 两语言键一致；**静态断言源码引用并实际渲染样式包含人工核对的 DSH 主题 token 名称**（只验证名称引用，不计算真实主题/对比度，真实视觉 NOT VERIFIED）；Cookie 默认/严格坏值回落/精确两字段与属性/写入抛错或静默失败/回读不符/`document` 不可用/初始化 getter 抛出回落默认并 30 秒调度/保存回读 getter 抛错保留旧配置旧 timer 并告警；4/6/8/12/24 各档 30,000ms 首检与周期、失败等待整周期、在途不重入；改档语义（首检不变、周期重排不立即、在途完成用新档）；关闭 abort/清结果/重开 30 秒；dispose 清理订阅、timer、slots、locale、权限 disposer，迟到结果不回写；两项权限同时允许/撤回/恢复；只读响应、file 安装不查询版本、refused/异常/格式错误的失败态；稳定版严格筛选；`plugin-manager/changed` 只使结果失效不检查不写 Cookie；配置/只读 badge 渲染、无按钮、非目标 subject 返回 null；badge 保留 `role="status"`/`aria-live="polite"`、无固定 `aria-label`，accessible name 跟随各动态状态。真实主题视觉、浏览器可访问性树、焦点及其他浏览器行为仍 NOT VERIFIED。
+- `tests/release-preflight.test.mjs`（v0.2.0，**9 项**离线静态/行为测试）：公共元数据与 Host+Client `exports`/`dsh.client`/脚本接线（包名 `auto-acl`）；`publishConfig` 合法两键通过，分别额外注入 `tag`/`provenance`/`ledger`/`registryConfig` 或非对象/数组/缺键/错误值失败；files 精确白名单包含整个 `online-update`，排除 release-tools/tests/CI/本地文档/构建产物/tgz；预检成功、错误 tag、private/字段/接线/脚本/白名单/缺文件/过期文档失败分支、CLI 参数与仓库外 cwd 默认根；临时 fixture 将 `REQUIRED_REPOSITORY_FILES` 中每个必需文件逐一替换为同名目录，全部被普通文件检查拒绝；零依赖/只读由注释/字符串感知词法扫描（仅三个静态内置 import、禁止动态 import/require/别名/process.env/方括号索引/写 fs/子进程/网络）与运行时 fs 钩子（实际只记录 `readFileSync`/`statSync`，写方法抛错）共同证明。不调用 npm/网络，不硬编码 pack 总数。
 - `tests/workspace-acl-decisions.test.mjs`（仅 Windows）：PS5.1 加载同一 C# helper/纯决策，内存覆盖 NULL/missing/empty、原始结构/控制位/ACE flags/canonical、AI/AR/P/PAI 分类、Add/VerifyWrite/VerifyRollback 正负例、WSL 矩阵（54 项 Node 计数）。
 - `tests/workspace-acl-native.test.mjs`（仅 Windows）：隔离临时目录真实 `OpenWrite`/`ApplyVerified`，AI/P/PAI 真实写入、故意错误 updated 回滚并由独立 oracle raw 验证；成功路径独立解析旧 ACE/新 ACE/控制位；只读句柄触发 `rollback failed` 保持 ACL。
 - `tests/workspace-acl-smoke.test.mjs`（仅 Windows）：隔离临时根受限 DACL + 独立测试专用原生 P/Invoke raw oracle（不经生产 helper/Get-Acl binary）验证真实写入、恰 3 ACE、旧字节保持、新 ACE 精确、子对象不变、收据基线 SDDL、ready 不变、dsh-ops 不产生；清理 `/reset /C` 后删除。
 
 ### 验证状态
 
-#### 最终验证记录（B4 修复后的普通 Medium 令牌）
+#### v0.2.0 阶段 A Lead 最终本地验证（修复后工作树，放宽权限）
 
-Lead 已在普通 Medium 令牌对 B4 修复后的当前 v0.1.1 版本实际复跑，两条命令均 `EXIT_CODE=0`：
+- **当前状态：阶段 A 已实施，本地验证通过（Lead 144/144）；reviewer 复审通过（M1/L1–L6 全部关闭，无剩余缺陷），Gate A 待用户验收/授权；尚未发布。** 这不表示 Gate A 已由用户验收、npm 已发布或真实宿主集成已验证。
+- Lead 在修复后的工作树用放宽权限实际运行 `node --test --test-isolation=none`（含真实 Windows PowerShell ACL/native/smoke）：**tests 144, pass 144, fail 0, cancelled 0, skipped 0, todo 0**，`duration_ms 11202.0458`（约 11.2 秒），exit 0。分项：online-update **16**、release-preflight **9**、workspace-preparation **60**、decisions **54**、native **4**、smoke **1**。这是当前有效的最终本地全量结果。
+- Lead 实跑 `node release-tools/release-preflight.mjs --tag v0.2.0` exit 0，`--tag v0.2.1` exit 1；`npm pack --dry-run --json --ignore-scripts` exit 0，预览 `auto-acl@0.2.0`、**entryCount 15**：`LICENSE`、`README.md`、`SECURITY.md`、`bin/prepare-workspace.ps1`、`bin/workspace-acl-dacl.cs`、`bin/workspace-acl.ps1`、`cordis.patch.yml`、`docs/readme.md`、`icon.svg`、`index.js`、`lib/workspace-preparation.js`、`locale/en.json`、`locale/zh.json`、`online-update/client.js`、`package.json`。整个 `online-update/` runtime 随包；无 `release-tools/`、`tests/`、`.github/`、`.agents-work/`、本地 ignored 文档、其他 docs、构建产物、tgz 或仓库根新 tgz；临时 npm cache 已清理。
+- Lead 最终工作树核对：`git diff --check` exit 0；`index.js`、`lib/**`、`bin/**`、`locale/**`、`cordis.patch.yml`、`icon.svg`、`LICENSE`、`.github/**` 等冻结路径 diff 为空（none）；未交付 GitHub Actions 发布工作流，无新增 root tgz。
 
-- 四个项目文件显式运行 `node --test --test-isolation=none tests/workspace-preparation.test.mjs tests/workspace-acl-decisions.test.mjs tests/workspace-acl-native.test.mjs tests/workspace-acl-smoke.test.mjs`：**tests 119, pass 119, fail 0, skipped 0, cancelled 0**，耗时约 11.7 秒。分项：workspace-preparation 60、decisions 54、native 4、smoke 1。
-- 自动发现 `node --test --test-isolation=none`：**tests 119, pass 119, fail 0, skipped 0, cancelled 0**，耗时约 11.7 秒。当前没有无关旧副本，自动发现与项目自有四文件计数一致。
+#### 实现者受限环境与补测前历史证据（明确不是当前最终计数）
 
-#### 前一修订的普通 Medium 历史记录（B1/B2 修复后、B4 修复前）
+- 修复后实现者受限令牌自测：`node --check`（Client、预检、两个新测试、workspace 测试、lib）均 exit 0；online-update **tests 16/pass 16/fail 0**、release-preflight **tests 9/pass 9/fail 0**、workspace-preparation **tests 60/pass 60/fail 0**。受限自动发现 dot reporter 为 **91 个测试，85 通过，6 失败**；6 个 `X` 全部是既有 decisions 1、native 4、smoke 1 的 Node `spawnSync powershell.exe EPERM`。这是受限环境历史诊断，不是当前最终结果；Lead 放宽权限的 144/144 已覆盖并解决该环境限制。
+- Lead 对**补测前首版**（online-update 15、release-preflight 7）曾在放宽权限环境实跑得 **141/141**（含真实 ACL/native/smoke）；它是补测前历史基线，不是当前含新增 3 个顶层测试后的最终计数。当前最终以 Lead 修复后的 **144/144** 为准。
 
-- Lead 当时在普通 Medium 令牌实际复跑并 `EXIT_CODE=0`：四项目文件显式命令得 tests 112、pass 112、fail 0、skipped 0、cancelled 0，约 13.3 秒（workspace-preparation 53、decisions 54、native 4、smoke 1）；自动发现得 tests 112/pass 112（约 12.1 秒）。该记录属于前一修订历史，不是当前 B4 版本的最终计数。
+#### v0.1.1 Host 运行时历史基线
 
-#### 实现者早先受限环境历史诊断（非最终验证）
-
-- v0.1.1 首版评审前，本实现者 DSH 工具令牌受限：Node 测试进程内 `spawnSync powershell.exe` 返回 `EPERM`，无法完成 decisions/native/smoke 的真实 ACL 验证。
-- 该早先环境下 workspace-preparation 为 **42/42 PASS**（当时的首版测试数，不是修复后的最终计数），自动发现为 tests 48、pass 42、fail 6，6 项失败均来自 decisions 1、native 4、smoke 1 的 `spawnSync powershell.exe EPERM`。这些仅是早先受限环境诊断记录，不是本版本最终验证。
-
-#### v0.1.0 历史基线
-
-- v0.1.0 冻结基线曾在普通 Medium 令牌通过项目四文件 **79/79**（workspace-preparation 20、decisions 54、native 4、smoke 1）；这是旧版本历史，不适用于 v0.1.1，也不作为本轮计数。
+- 冻结运行时曾由 Lead 在普通 Medium 令牌四个 ACL/运行时文件复跑 **tests 119, pass 119, fail 0, skipped 0, cancelled 0**（约 11.7 秒；workspace-preparation 60、decisions 54、native 4、smoke 1）；更早 B1/B2 修订为 112/112，v0.1.0 基线为 79/79。它们只是 Host 历史记录，不是 v0.2.0 含 Client/发布契约测试后的全量计数。
 
 #### NOT VERIFIED
 
-- 真实 DSH 宿主事件集成、安装/启用到任何 profile、UI 行为均 **NOT VERIFIED**。
-- 本地构建的 `auto-acl-0.1.1.tgz` 已做压缩包内容、JavaScript 语法、Windows PowerShell 5.1 解析与 C# helper 加载检查；尚未在真实 DSH 宿主安装运行，真实安装/集成仍 **NOT VERIFIED**。
+- v0.2.0 **尚未实际 npm 发布**；registry 元数据、tarball 内容、手动发布凭据/2FA 流程与发布后核验未执行。GitHub Actions/workflow、OIDC、自动 CI provenance 不属于本版交付，均未验证。
+- 真实 DSH Desktop 加载本 Client 模块、CSP/主题视觉、focus/可访问性、绑定 `ctx.locale` 的 `t`、槽位 hooks 实际渲染、`remoteAccess` 实时授予/撤回、`plugin-manager/changed` 实际事件形状与 WebView Cookie 行为仅由 VM/假环境测试建模，**NOT VERIFIED**。
+- Cookie `auto_acl_update_config` 在本地端口变化、DSH Desktop 完全退出重启后的持久性，以及配置只保留两字段的真实浏览器证据，**NOT VERIFIED**（阶段 C 必须验证，失败则停下重新对齐持久化方案）。
+- 真实 registry 的 `listBundles`/`listVersions` 回答、无权限/断网行为、内置“版本”区块仅 registry 安装显示、手动更新到更高版本（如 `0.2.1`）、回滚/重启提示/列表刷新均 **NOT VERIFIED**。本地 file tgz 安装未迁移、未安装、未产生任何 profile 改动。

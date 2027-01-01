@@ -211,8 +211,8 @@ test('entry module exports the Host plugin identity and required services', asyn
     assert.deepEqual(mod.inject, ['sandboxPolicy', 'tools']);
     assert.equal(typeof mod.apply, 'function');
     const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    assert.equal(pkg.version, '0.1.1');
-    assert.equal(pkg.private, true);
+    assert.equal(pkg.version, '0.2.0');
+    assert.equal(Object.hasOwn(pkg, 'private'), false);
 });
 
 test('non-Windows and non-workspace-write calls are no-ops', async (t) => {
